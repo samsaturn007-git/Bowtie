@@ -1,0 +1,735 @@
+diff --git a/src/client.rs b/src/client.rs
+index d8a3785..a7f7311 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -12,6 +12,8 @@ use futures_lite::StreamExt;
+ 
+ use crate::errors::{Error, Result};
+ 
++include!("bridge.rs");
++
+ /// Connects to the running daemon.
+ ///
+ /// # Errors
+@@ -32,6 +34,9 @@ fn connect() -> Result<Sender<Request>> {
+ pub async fn send_command(argv: impl IntoIterator<Item = String>) -> Result<()> {
+     let argv = argv.into_iter().collect::<Vec<_>>();
+     let borrowed = argv.iter().map(String::as_str).collect::<Vec<_>>();
++    if let ["bowtie", args @ ..] = borrowed.as_slice() {
++        return bowtie(args).await;
++    }
+     let command = crate::types::argv::parse_command(&borrowed)?;
+ 
+     connect()?.send(&Request::Command(command)).await?;
+@@ -123,6 +128,9 @@ pub async fn subscribe() -> Result<()> {
+ ///
+ /// Whatever the subcommand reports.
+ pub fn run(command: ClientCommand) -> Result<()> {
++    if matches!(&command, ClientCommand::Send(argv) if argv == &["bowtie", "stream"]) {
++        return serve_bowtie();
++    }
+     futures_lite::future::block_on(async move {
+         match command {
+             ClientCommand::Send(argv) => send_command(argv).await,
+diff --git a/src/config.rs b/src/config.rs
+index 42aa801..be110c3 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -464,7 +464,7 @@ impl Config {
+         role: Option<&str>,
+         subrole: Option<&str>,
+     ) -> Vec<WindowParams> {
+-        self.inner()
++        let mut matches = self.inner()
+             .windows
+             .as_ref()
+             .map(|windows| {
+@@ -481,9 +481,11 @@ impl Config {
+                             && params.title.is_match(title)
+                     })
+                     .cloned()
+-                    .collect::<Vec<_>>()
++                    .collect::<Vec<WindowParams>>()
+             })
+-            .unwrap_or_default()
++            .unwrap_or_default();
++        matches.sort_by_key(|rule| rule.bundle_id.is_none());
++        matches
+     }
+ 
+     /// Returns `true` if any window rule for the given bundle ID requests that the
+diff --git a/src/ecs/layout.rs b/src/ecs/layout.rs
+index 755a5b7..3e29e65 100644
+--- a/src/ecs/layout.rs
++++ b/src/ecs/layout.rs
+@@ -330,6 +330,7 @@ impl Plugin for LayoutEventsPlugin {
+                     layout_strip_changed,
+                     reshuffle_layout_strip,
+                     ensure_visible_in_strip,
++                    align_preset,
+                     position_layout_strips,
+                     position_layout_windows,
+                 )
+@@ -1958,6 +1959,34 @@ pub(super) fn reshuffle_layout_strip(
+     });
+ }
+ 
++#[derive(Component)]
++pub(crate) struct AlignPreset;
++
++// Resolve the anchor only after stack membership and target widths have
++// produced their new logical slots. This avoids cycling focus through apps.
++fn align_preset(
++    anchors: Populated<(Entity, &LayoutPosition), With<AlignPreset>>,
++    strips: StripPlacements,
++    displays: DisplayViewports,
++    windows: Windows,
++    config: Res<Config>,
++    mut commands: Commands,
++) {
++    for (entity, slot) in &anchors {
++        commands.entity(entity).try_remove::<AlignPreset>();
++        let Some(ctx) = resolve_strip_scroll_context(entity, &strips, &displays, &config) else {
++            continue;
++        };
++        if ctx.is_new_activation { continue; }
++        let mut origin = ctx.display_bounds.min;
++        origin.x -= slot.0.x;
++        commands.reposition_entity(ctx.strip_entity, origin);
++        commands.entity(ctx.strip_entity).try_insert(ManualStripOffset {
++            signature: strip_signature(ctx.strip, &windows),
++        });
++    }
++}
++
+ /// Scrolls the strip the minimum amount needed to keep `EnsureVisibleMarker`
+ /// entities on-screen at their new layout position. If the entity already fits
+ /// inside the viewport with the strip where it is, the strip is left alone and
+diff --git a/src/ecs/layout_ops.rs b/src/ecs/layout_ops.rs
+index b23af87..7511bd7 100644
+--- a/src/ecs/layout_ops.rs
++++ b/src/ecs/layout_ops.rs
+@@ -49,6 +49,7 @@ struct LayoutBatch {
+     focus_change: Option<FocusChange>,
+     ensure_visible: Option<Entity>,
+     has_placement: bool,
++    coordinated_resize: bool,
+     notify_subscribers: bool,
+ }
+ 
+@@ -171,6 +172,7 @@ pub(crate) fn apply_layout_ops(
+         focus_change: None,
+         ensure_visible: None,
+         has_placement,
++        coordinated_resize: false,
+         notify_subscribers: false,
+     };
+     let mut replies = Vec::new();
+@@ -178,6 +180,11 @@ pub(crate) fn apply_layout_ops(
+         // Unmanaged inserts are deferred. Keep the existing per-request
+         // tracking for SetFrame and Place.
+         batch.floated.clear();
++        // Bowtie submits the final keyboard focus with a preset or a width
++        // batch. Don't let each resized sibling independently scroll to itself.
++        batch.coordinated_resize = ops.iter().any(|op| matches!(op, LayoutOp::AlignLeft(_)))
++            || (matches!(ops.last(), Some(LayoutOp::Focus(_)))
++                && ops.iter().filter(|op| matches!(op, LayoutOp::SetWidth { .. })).count() > 1);
+         let mut outcomes = reply.as_ref().map(|_| Vec::with_capacity(ops.len()));
+         for op in ops {
+             let result = apply(
+@@ -238,12 +245,22 @@ fn apply(
+     };
+ 
+     match *op {
++        LayoutOp::AlignLeft(_) => {
++            let entity = entity.expect("AlignLeft names a window");
++            if !workspaces.iter().any(|item| item.active && item.strip.contains(entity)) {
++                return Err("preset no longer on the active desktop".into());
++            }
++            commands.entity(entity).try_insert(crate::ecs::layout::AlignPreset);
++        }
+         LayoutOp::Focus(_) => {
+             let entity = entity.expect("Focus names a window");
+             if batch.has_placement {
+                 batch.set_focus(Some(entity), true);
+             } else {
+                 commands.focus_entity(entity, true);
++                if batch.coordinated_resize {
++                    commands.ensure_visible(entity);
++                }
+             }
+         }
+ 
+@@ -387,7 +404,7 @@ fn apply(
+             // The interactive resize path (`resize_window`, used by the menubar
+             // width picker) does the real work for the focused window: pixel
+             // size, viewport clamping, stacked siblings, reshuffle.
+-            if is_focused {
++            if is_focused && !batch.coordinated_resize {
+                 commands.trigger(SendMessageTrigger(Event::Command {
+                     command: Command::Window(Operation::SetWidth(ratio)),
+                 }));
+@@ -422,7 +439,9 @@ fn apply(
+             {
+                 entity_commands.try_remove::<FullWidthMarker>();
+             }
+-            commands.reshuffle_around(entity);
++            if !batch.coordinated_resize {
++                commands.reshuffle_around(entity);
++            }
+             batch.notify_subscribers = true;
+         }
+ 
+diff --git a/src/ecs/scroll.rs b/src/ecs/scroll.rs
+index 192b8fc..633a65d 100644
+--- a/src/ecs/scroll.rs
++++ b/src/ecs/scroll.rs
+@@ -27,8 +27,8 @@ use crate::ecs::{
+ use bevy::ecs::schedule::common_conditions::on_message;
+ 
+ use crate::events::{Event, InputEvent};
+-use crate::manager::{Window, WindowManager};
+-use crate::platform::Modifiers;
++use crate::manager::Window;
++use crate::ecs::SpawnCommandsExt;
+ use crate::util::round_px;
+ 
+ pub struct ScrollEventsPlugin;
+@@ -510,7 +510,7 @@ pub(super) fn swiping_timeout(
+     active_display: ActiveDisplay,
+     time: Res<Time>,
+     config: Res<Config>,
+-    window_manager: Res<WindowManager>,
++    windows: Windows,
+     mut commands: Commands,
+ ) {
+     const MIN_VELOCITY_PX: f64 = 5.0;
+@@ -525,6 +525,11 @@ pub(super) fn swiping_timeout(
+                 if scroll.past_end().is_some() && since_last_event < STRETCHED_GESTURE_TIMEOUT {
+                     continue;
+                 }
++                // Option-scroll has no touch-up notification. Let the
++                // OS supply its own momentum and settle on the final column.
++                if !scroll.rubber_band && entity == active_display.active_strip_entity() {
++                    focus_landing(&active_display, &config, &windows, &mut commands);
++                }
+                 // Silence cannot prove the fingers lifted. Drop stale state
+                 // without ever converting it into a coast.
+                 if let Ok(mut entity_commands) = commands.get_entity(entity) {
+@@ -542,17 +547,33 @@ pub(super) fn swiping_timeout(
+                 if let Ok(mut entity_commands) = commands.get_entity(entity) {
+                     entity_commands.try_remove::<Scrolling>();
+                 }
+-                if let Some(point) = window_manager.cursor_position() {
+-                    commands.trigger(SendMessageTrigger(Event::MouseMoved {
+-                        point,
+-                        modifiers: Modifiers::empty(),
+-                    }));
++                if entity == active_display.active_strip_entity() {
++                    focus_landing(&active_display, &config, &windows, &mut commands);
+                 }
+             }
+         }
+     }
+ }
+ 
++// Compare visible column centers, ignoring parked slivers. Keep the current
++// window on a tie and preserve the selected member of a stack.
++fn focus_landing(display: &ActiveDisplay, config: &Config, windows: &Windows, commands: &mut Commands) {
++    let strip = display.active_strip();
++    let view = display.actual_bounds(config);
++    let current = windows.focused().map(|(_, entity)| entity);
++    let best = strip.columns().filter_map(|column| {
++        let top = column.top()?;
++        let entity = current.filter(|&e| column.window_iter().any(|item| item == e))
++            .unwrap_or_else(|| strip.active_tab(top).unwrap_or(top));
++        let frame = windows.moving_frame(entity)?;
++        if frame.intersect(view).width() <= config.sliver_width() { return None; }
++        Some(((frame.center().x - view.center().x).abs(), Some(entity) != current, entity))
++    }).min_by_key(|&(distance, changed, _)| (distance, changed));
++    if let Some((_, true, target)) = best {
++        commands.focus_entity(target, true);
++    }
++}
++
+ #[instrument(level = Level::TRACE, skip_all)]
+ fn apply_inertia(
+     mut strips: Populated<(Entity, &mut Scrolling), With<LayoutStrip>>,
+diff --git a/src/ecs/state.rs b/src/ecs/state.rs
+index d29ac94..435805a 100644
+--- a/src/ecs/state.rs
++++ b/src/ecs/state.rs
+@@ -444,6 +444,7 @@ pub struct QueryStateParams<'w, 's> {
+         ),
+     >,
+     displays: Query<'w, 's, (&'static Display, Entity, Has<ActiveDisplayMarker>)>,
++    docks: Query<'w, 's, &'static crate::ecs::DockPosition>,
+     windows: Windows<'w, 's>,
+     apps: Query<'w, 's, &'static Application>,
+     window_manager: Res<'w, WindowManager>,
+@@ -573,9 +574,16 @@ impl QueryStateParams<'_, '_> {
+                 if tiled.is_empty() {
+                     continue;
+                 }
+-                let width_ratio = column
+-                    .window_iter()
+-                    .find_map(|entity| self.windows.width_ratio(entity))
++                // The client replays these ratios through SetWidth, which
++                // uses the usable viewport, not the whole physical screen.
++                let width_ratio = self.displays.get(child.parent()).ok()
++                    .and_then(|(display, id, _)| {
++                        let area = display.actual_display_bounds(self.docks.get(id).ok(), &self.config);
++                        let width = column.window_iter()
++                            .find_map(|entity| self.windows.moving_frame(entity))?.width();
++                        Some(f64::from(width) / f64::from(area.width().max(1)))
++                    })
++                    .or_else(|| column.window_iter().find_map(|entity| self.windows.width_ratio(entity)))
+                     .unwrap_or(1.0);
+                 let selected = column
+                     .top()
+@@ -584,7 +592,11 @@ impl QueryStateParams<'_, '_> {
+                     .and_then(|id| tiled.iter().position(|window| window.id == id))
+                     .unwrap_or(0);
+                 columns.push(ColumnSet {
+-                    kind: column_kind(column),
++                    kind: if column.top().is_some_and(|top| strip.is_tabbed_display(top)) {
++                        crate::types::windowset::ColumnKind::Tabs
++                    } else {
++                        column_kind(column)
++                    },
+                     width_ratio,
+                     selected,
+                     windows: std::sync::Arc::new(tiled),
+diff --git a/src/ecs/systems.rs b/src/ecs/systems.rs
+index 5922f1e..b4ad4f8 100644
+--- a/src/ecs/systems.rs
++++ b/src/ecs/systems.rs
+@@ -1528,7 +1528,10 @@ pub(super) fn update_tab_indicators(
+ #[instrument(level = Level::TRACE, skip_all)]
+ pub(super) fn commit_window_position(
+     drag: Res<crate::ecs::drag::WindowDrag>,
+-    mut moved_windows: Populated<(Entity, &mut Window, &Position), Changed<Position>>,
++    mut moved_windows: Populated<(
++        Entity, &mut Window, &Position, &Bounds, Has<RepositionMarker>,
++        Has<ResizeMarker>, Has<Unmanaged>,
++    ), Changed<Position>>,
+ ) {
+     // `par_iter_mut` runs on `ComputeTaskPool` worker threads, which have no
+     // `CFRunLoop` of their own to drain thread-local autorelease pools.
+@@ -1538,10 +1541,25 @@ pub(super) fn commit_window_position(
+     moved_windows
+         .par_iter_mut()
+         .batching_strategy(bevy::ecs::batching::BatchingStrategy::fixed(1))
+-        .for_each(|(entity, mut window, position)| {
+-            if !drag.holds(entity) {
+-                objc2::rc::autoreleasepool(|_| window.reposition(position.0));
++        .for_each(|(entity, mut window, position, bounds, moving, resizing, unmanaged)| {
++            if drag.holds(entity) {
++                return;
+             }
++            objc2::rc::autoreleasepool(|_| {
++                let check_height = !moving && !resizing && !unmanaged
++                    && window.frame().min.y > position.0.y;
++                window.reposition(position.0);
++                // AppKit can clip an expanding window against the Dock until
++                // its top edge arrives. Retry once at rest, keeping the width
++                // the app accepted. Horizontal scrolling incurs no extra IPC.
++                if check_height
++                    && let Ok(actual) = window.update_frame()
++                    && actual.min.y == position.0.y
++                    && actual.height() < bounds.0.y
++                {
++                    window.resize(actual.size().with_y(bounds.0.y));
++                }
++            });
+         });
+ }
+ 
+@@ -1586,15 +1604,15 @@ pub(super) fn commit_window_size(
+         Changed<Bounds>,
+     >,
+ ) {
+-    let fallback = active_display.bounds().width();
+-    let widths: EntityHashMap<i32> = resized_windows
++    let fallback = active_display.bounds();
++    let screens: EntityHashMap<IRect> = resized_windows
+         .iter()
+         .map(|(entity, ..)| {
+             let width = strips
+                 .iter()
+                 .find(|(strip, _)| strip.contains(entity))
+                 .and_then(|(_, parent)| displays.get(parent.parent()).ok())
+-                .map_or(fallback, |display| display.bounds().width());
++                .map_or(fallback, |display| display.bounds());
+             (entity, width)
+         })
+         .collect();
+@@ -1605,9 +1623,25 @@ pub(super) fn commit_window_size(
+             if drag.holds(entity) {
+                 return;
+             }
+-            let width = widths.get(&entity).copied().unwrap_or(fallback);
+-            width_ratio.0 = f64::from(size.0.x) / f64::from(width);
+-            objc2::rc::autoreleasepool(|_| window.resize(size.0));
++            let screen = screens.get(&entity).copied().unwrap_or(fallback);
++            width_ratio.0 = f64::from(size.0.x) / f64::from(screen.width());
++            objc2::rc::autoreleasepool(|_| {
++                // AppKit enforces a visible title-bar fragment on left-edge
++                // resizes. A parked 4pt sliver can otherwise gain 20pt per
++                // Match All. Stage a shrinking window just inside its display.
++                let before = window.frame();
++                let safe_x = screen.min.x + 32 + window.horizontal_padding() - size.0.x;
++                if before.width() > size.0.x && before.min.x < safe_x
++                    && before.max.x >= screen.min.x && before.min.y < screen.max.y
++                    && before.max.y > screen.min.y
++                {
++                    window.reposition(before.min.with_x(safe_x));
++                    window.resize(size.0);
++                    window.reposition(before.min);
++                } else {
++                    window.resize(size.0);
++                }
++            });
+         });
+ }
+ 
+@@ -1658,6 +1692,10 @@ pub(crate) fn cleanup_on_exit(
+         }
+ 
+         for (entity, mut window, unmanaged) in &mut all_windows {
++            #[cfg(not(test))]
++            if window.restore_initial(&display_bounds) {
++                continue;
++            }
+             if matches!(unmanaged, Some(Unmanaged::Floating | Unmanaged::Minimized)) {
+                 continue;
+             }
+diff --git a/src/ecs/triggers.rs b/src/ecs/triggers.rs
+index 645ff8f..195c8ce 100644
+--- a/src/ecs/triggers.rs
++++ b/src/ecs/triggers.rs
+@@ -986,8 +986,8 @@ fn apply_retile_defaults(
+     // Re-managing an existing window (e.g. after un-floating it) retains
+     // its width under the dynamic rule. Fixed rules keep their old behavior.
+     if let Some(width_ratio) = properties.fixed_width_ratio() {
+-        let (_, pad_right, _, pad_left) = ctx.config.edge_padding();
+-        let padded_width = display_bounds.width() - pad_left - pad_right;
++        // window_managed_trigger already supplies the usable work area.
++        let padded_width = display_bounds.width();
+         let width = round_px(f64::from(padded_width) * width_ratio);
+         let height = display_bounds.height();
+         ctx.commands.resize_entity(entity, Size::new(width, height));
+@@ -1432,6 +1432,7 @@ pub(super) fn spawn_window_trigger(
+ 
+ pub(super) fn apply_window_defaults(
+     mut windows: WindowDefaultsQueries,
++    viewports: Query<(&Display, Option<&DockPosition>)>,
+     apps: Query<(Entity, &Application)>,
+     active_display: ActiveDisplay,
+     config: Res<Config>,
+@@ -1477,7 +1478,19 @@ pub(super) fn apply_window_defaults(
+         // Safe during init: this only resizes, it doesn't reposition, so a
+         // window on an inactive display stays put.
+         if let Some(width) = properties.width_ratio(focused_ratio) {
+-            let new_width = round_px(display_width * width);
++            // Keep WidthRatio in raw display units internally. Initial sizing
++            // must use the same work area as the interactive resize command.
++            let frame = window.frame();
++            let target = viewports.iter()
++                .max_by_key(|(display, _)| {
++                    let overlap = display.bounds().intersect(frame);
++                    overlap.width() * overlap.height()
++                })
++                .filter(|(display, _)| !display.bounds().intersect(frame).is_empty())
++                .map_or_else(|| active_display.actual_bounds(&config), |(display, dock)| {
++                    display.actual_display_bounds(dock, &config)
++                });
++            let new_width = round_px(f64::from(target.width().max(1)) * width);
+             let height = window.frame().height();
+             window.resize(Size::new(new_width, height));
+             // `WindowOS::resize` already reads back the post-clamp AX frame
+@@ -1948,8 +1961,16 @@ pub(super) fn window_resize_verifier(
+             continue;
+         };
+ 
+-        let actual_size = frame.size();
+         let expected_size = bounds.0;
++        let mut actual_size = frame.size();
++        // If the resize finishes after the move, this is the first moment
++        // the full height can be accepted at the final top edge.
++        if reposition.is_none() && frame.min.y == position.0.y
++            && actual_size.y < expected_size.y && actual_size.x == expected_size.x
++        {
++            window.resize(expected_size);
++            actual_size = window.frame().size();
++        }
+ 
+         if sizes_match(actual_size, expected_size) {
+             continue;
+diff --git a/src/main.rs b/src/main.rs
+index c91f1fe..da6396f 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -221,12 +221,27 @@ fn main() -> Result<()> {
+         SubCmd::Launch => {
+             let (sender, receiver) = EventSender::new();
+             let sender_c = sender.clone();
++            if let Ok(owner) = std::env::var("BOWTIE_PARENT") {
++                let owner = owner.parse::<i32>().unwrap_or_default();
++                let guardian = sender.clone();
++                std::thread::spawn(move || {
++                    while unsafe { libc::getppid() } == owner {
++                        std::thread::sleep(Duration::from_secs(1));
++                    }
++                    let _ = guardian.send(events::Event::Exit);
++                });
++            } else {
++                return Err(errors::Error::Generic("Start Bowtie from the menu bar".into()));
++            }
+             // bevy's `TerminalCtrlCHandlerPlugin` was not fast enough. maybe because of its use of `Relaxed` atomic variable?
+             ctrlc::set_handler(move || {
+                 let _ = sender_c.send(events::Event::Exit); // just drop the err. we are exiting anyway.
+             })
+             .expect("setting Ctrl-C handler should succeed");
+             CommandReader::new(sender.clone()).start()?;
++            if !check_ax_privilege() && std::env::var_os("BOWTIE_PARENT").is_some() {
++                return Err(errors::Error::Generic("Bowtie needs Accessibility access".into()));
++            }
+             if !check_ax_privilege() && !wait_for_accessibility(sender.clone(), &receiver) {
+                 return Ok(());
+             }
+@@ -241,7 +256,7 @@ fn main() -> Result<()> {
+                     error!(
+                         "Error launching Paneru: {err}.\nStopping the service for now. You can restart it again with 'paneru restart'."
+                     );
+-                    service()?.stop()?;
++                    return Err(err);
+                 }
+             }
+         }
+diff --git a/src/manager/windows.rs b/src/manager/windows.rs
+index 7726efe..82fac4d 100644
+--- a/src/manager/windows.rs
++++ b/src/manager/windows.rs
+@@ -629,6 +629,8 @@ pub enum WindowPadding {
+ pub trait WindowApi: Send + Sync {
+     fn id(&self) -> WinID;
+     fn frame(&self) -> IRect;
++    #[cfg(not(test))]
++    fn restore_initial(&mut self, displays: &[IRect]) -> bool;
+     fn element(&self) -> Option<CFRetained<AXUIWrapper>>;
+     fn title(&self) -> Result<String>;
+     /// Drops the cached title so the next [`Self::title`] reads it afresh.
+@@ -717,6 +719,8 @@ const CPS_USER_GENERATED: u32 = 0x200;
+ 
+ #[derive(Debug)]
+ pub struct WindowOS {
++    initial: Option<IRect>,
++    moved_by_bowtie: bool,
+     id: WinID,
+     ax_element: CFRetained<AXUIWrapper>,
+     frame: IRect,
+@@ -793,6 +797,8 @@ impl WindowOS {
+             id,
+             ax_element: element.clone(),
+             frame: IRect::default(),
++            initial: None,
++            moved_by_bowtie: false,
+             vertical_padding: 0,
+             horizontal_padding: 0,
+             border_radius: OnceLock::new(),
+@@ -948,6 +954,7 @@ impl WindowOS {
+     }
+ 
+     fn set_ax_position(&mut self, origin: Origin) {
++        self.moved_by_bowtie = true;
+         let mut point = CGPoint::new(
+             f64::from(origin.x + self.horizontal_padding),
+             f64::from(origin.y + self.vertical_padding),
+@@ -973,6 +980,7 @@ impl WindowOS {
+     }
+ 
+     fn set_ax_size(&mut self, size: Size) {
++        self.moved_by_bowtie = true;
+         let width_padding = 2 * self.horizontal_padding;
+         let height_padding = 2 * self.vertical_padding;
+         let mut cgsize = CGSize::new(
+@@ -1040,6 +1048,21 @@ impl WindowApi for WindowOS {
+     /// # Returns
+     ///
+     /// The window's frame as `CGRect`.
++    #[cfg(not(test))]
++    fn restore_initial(&mut self, displays: &[IRect]) -> bool {
++        if !self.moved_by_bowtie { return true; }
++        let Some(original) = self.initial else { return false; };
++        if !displays.iter().any(|d| !d.intersect(original).is_empty()) { return false; }
++        if self.is_full_screen() { return true; }
++        let _guard = self.disable_enhanced_ui();
++        self.horizontal_padding = 0;
++        self.vertical_padding = 0;
++        self.set_ax_position(original.min);
++        self.set_ax_size(original.size());
++        self.set_ax_position(original.min);
++        true
++    }
++
+     fn frame(&self) -> IRect {
+         self.frame
+     }
+@@ -1281,6 +1304,9 @@ impl WindowApi for WindowOS {
+         }
+ 
+         self.frame = irect_from(frame);
++        if self.frame.width() > 0 && self.frame.height() > 0 {
++            self.initial.get_or_insert(self.frame);
++        }
+         self.frame.min.x -= self.horizontal_padding;
+         self.frame.min.y -= self.vertical_padding;
+         self.frame.max.x += self.horizontal_padding;
+diff --git a/src/tests/interaction.rs b/src/tests/interaction.rs
+index 65e7e69..68a4f5f 100644
+--- a/src/tests/interaction.rs
++++ b/src/tests/interaction.rs
+@@ -6718,3 +6718,32 @@ fn modifier_scroll_and_swipe_move_strip_in_the_same_direction() {
+         );
+     }
+ }
++
++#[test]
++fn bowtie_modifier_scroll_focus_waits_for_landing_and_reverses() {
++    // Bowtie stops at the viewport edges by default. Continuous scrolling
++    // also permits the endmost window to move all the way across the screen.
++    for (continuous, forward, back) in [(false, 3, 1), (true, 4, 0)] {
++        let config: Config = (
++            MainOptions {
++                auto_center: Some(false),
++                continuous_swipe: Some(continuous),
++                swipe_sensitivity: Some(0.35),
++                ..Default::default()
++            },
++            vec![],
++        ).into();
++        let mut h = TestHarness::new().with_config(config).with_windows(5).with_focused_window(0);
++        h.advance(Duration::from_millis(500));
++        assert_focused!(h.world(), 0);
++        h.world().write_message(Event::Scroll { delta: 300.0 });
++        h.advance(Duration::from_millis(25));
++        assert_focused!(h.world(), 0);
++        h.world().write_message(Event::Scroll { delta: 5.0 });
++        h.advance(Duration::from_millis(400));
++        assert_focused!(h.world(), forward);
++        h.world().write_message(Event::Scroll { delta: -300.0 });
++        h.advance(Duration::from_millis(400));
++        assert_focused!(h.world(), back);
++    }
++}
+diff --git a/src/tests/tiling.rs b/src/tests/tiling.rs
+index abc30a7..828f514 100644
+--- a/src/tests/tiling.rs
++++ b/src/tests/tiling.rs
+@@ -77,7 +77,7 @@ fn new_window_starts_full_width_after_full_width_focus() {
+ }
+ 
+ #[test]
+-fn configured_width_uses_raw_display_bounds_with_edge_padding() {
++fn configured_width_uses_work_area_with_edge_padding() {
+     let options = MainOptions {
+         padding_left: Some(20),
+         padding_right: Some(30),
+@@ -96,12 +96,14 @@ fn configured_width_uses_raw_display_bounds_with_edge_padding() {
+             world.trigger(SpawnWindowTrigger(vec![window]));
+         })
+         .on_iteration(1, |world, _state| {
+-            assert_window_size!(world, 1, TEST_DISPLAY_WIDTH / 2, 748);
++            // Bowtie sizes against the work area and stores raw units internally.
++            let expected = (TEST_DISPLAY_WIDTH - 20 - 30) / 2;
++            assert_window_size!(world, 1, expected, 748);
+             let mut query = world.query::<(&crate::manager::Window, &crate::ecs::WidthRatio)>();
+             let ratio = query
+                 .iter(world)
+                 .find_map(|(window, ratio)| (window.id() == 1).then_some(ratio.0));
+-            assert_eq!(ratio, Some(0.5));
++            assert_eq!(ratio, Some(f64::from(expected) / f64::from(TEST_DISPLAY_WIDTH)));
+         })
+         .run(vec![
+             Event::MenuOpened { window_id: 0 },
+@@ -3625,3 +3627,58 @@ fn test_float_ignores_window_before_its_app_reports_new_focus() {
+         })
+         .run(commands);
+ }
++
++#[test]
++fn bowtie_middle_focus_does_not_crop_presets() {
++    use crate::types::windowset::LayoutOp;
++    for auto_center in [false, true] {
++        let options = MainOptions {
++            padding_left: Some(10),
++            padding_right: Some(10),
++            auto_center: Some(auto_center),
++            ..MainOptions::default()
++        };
++        let mut h = TestHarness::new().with_config((options, vec![]).into())
++            .with_windows(6).with_focused_window(2);
++        h.advance(Duration::from_millis(500));
++        let area = TEST_DISPLAY_WIDTH - 20;
++        for (start, count) in [(2, 2), (1, 3), (1, 2), (0, 3), (1, 3)] {
++            let mut ops: Vec<_> = (start..start+count)
++                .map(|window| LayoutOp::SetWidth { window, ratio: 1.0 / f64::from(count) })
++                .collect();
++            ops.push(LayoutOp::AlignLeft(start));
++            ops.push(LayoutOp::Focus(2));
++            h.world().write_message(Event::Command { command: Command::Layout(ops) });
++            h.advance(Duration::from_secs(1));
++            let world = h.world();
++            assert_focused!(world, 2);
++            for index in 0..count {
++                let x = 10 + index * (f64::from(area) / f64::from(count)).round() as i32;
++                let entity = find_window_entity(start + index, world);
++                let position = world.get::<crate::ecs::Position>(entity).unwrap().0;
++                // Three 335pt windows span 1005pt on a 1004pt work area.
++                assert!((position.x - x).abs() <= 1, "column {index} x {} expected {x}", position.x);
++                assert_eq!(position.y, TEST_MENUBAR_HEIGHT);
++            }
++        }
++    }
++}
++
++#[test]
++fn bowtie_batch_width_changes_keep_keyboard_focus_visible() {
++    use crate::types::windowset::LayoutOp;
++    let mut h = TestHarness::new().with_windows(6).with_focused_window(2);
++    h.advance(Duration::from_millis(500));
++    for ratio in [0.25, 0.5, 0.25] {
++        let mut ops: Vec<_> = (0..6).filter(|n| *n != 2)
++            .map(|window| LayoutOp::SetWidth { window, ratio }).collect();
++        ops.push(LayoutOp::Focus(2));
++        h.world().write_message(Event::Command { command: Command::Layout(ops) });
++        h.advance(Duration::from_secs(1));
++        let world = h.world();
++        assert_focused!(world, 2);
++        let entity = find_window_entity(2, world);
++        let x = world.get::<crate::ecs::Position>(entity).unwrap().0.x;
++        assert!(x >= 0 && x + TEST_WINDOW_WIDTH <= TEST_DISPLAY_WIDTH, "focused x {x}");
++    }
++}
+diff --git a/src/types/windowset.rs b/src/types/windowset.rs
+index 42c1f90..b888256 100644
+--- a/src/types/windowset.rs
++++ b/src/types/windowset.rs
+@@ -29,6 +29,8 @@ pub type WinID = i32;
+ pub enum LayoutOp {
+     /// Give `window` the focus.
+     Focus(WinID),
++    /// Start the viewport at a preset's first column, independently of focus.
++    AlignLeft(WinID),
+     /// Exchange the two windows' positions in the layout.
+     Swap(WinID, WinID),
+     /// Send `window` to a virtual workspace, optionally following it there.
+@@ -74,6 +76,7 @@ impl LayoutOp {
+     pub fn target(&self) -> Option<WinID> {
+         match self {
+             LayoutOp::Focus(window)
++            | LayoutOp::AlignLeft(window)
+             | LayoutOp::Swap(window, _)
+             | LayoutOp::Unstack(window)
+             | LayoutOp::MoveToWorkspace { window, .. }

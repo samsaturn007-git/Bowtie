@@ -1,0 +1,43 @@
+Bowtie for Mac
+==============
+
+Open Bowtie from Applications and try the playground before starting live tiling. Click an app icon to focus it. Select a layout or width and use the arrow buttons to explore the strip. All six examples are local, simulated windows. Stack puts the focused column below the one to its left. Select Tabs to switch a stack into tabs, then click a small app icon to change tabs. The row of app icons below the preview lets you reach windows outside the visible area. Floating windows have an overlapping-squares badge. Select a floating window, then click Tile to bring it back. Scroll the row or use its menu when it fills up.
+
+To control real windows, keep Bowtie in a stable location. Select Allow access and enable Bowtie in System Settings under Privacy & Security. The pane is called Accessibility or Device Control and Data Access, depending on your version of macOS. Come back and select Start Bowtie. Click the bow tie in the menu bar for quick actions. Choose a window, layout, width or window action to apply it and close the menu. Press Escape, click outside or click the bow tie again to dismiss it. Right-click or Control-click the bow tie for the workspace. The bottom ellipsis menu has shortcuts, setup, About and Quit. Closing the workspace leaves the menu bar available. Press Command-comma in the dashboard to open General.
+
+If Bowtie appears enabled but still asks for access after an update, open Mac Setup and click Show in Finder to locate the current copy. In the Accessibility pane, remove the old entry, add the current app and enable it. Start Bowtie when the sidebar says Stopped. An empty desktop offers Open Finder. Another resizable app window works too.
+
+Use one window manager at a time. Turn off Stage Manager and enable “Displays have separate Spaces” for multiple displays. Floating windows and system dialogs can overlap the strip. If a window refuses a small size, try a wider layout. macOS and each app determine the minimum size.
+
+Using the strip
+---------------
+Hold Option and scroll horizontally. Choose three or four fingers in Gestures if you have freed the corresponding system gesture. Drag a title bar to reorder windows. Stop Bowtie from the menu bar or quit normally to return windows to their starting frames. A forced quit or a display change can prevent exact restoration.
+
+The default shortcuts use Control and Option together. Add an arrow to focus, or Shift and an arrow to swap. R cycles widths, F toggles full width, S stacks left, Shift S separates, T toggles tab view, and Space toggles floating. Use up and down to change tabs. The default style leaves Option-arrow and Control-Tab free for text and browser navigation. To use them for Bowtie, record them under Alternate shortcuts.
+
+Control and Command with 2 through 6 choose grids. Left and right choose asymmetric stacks. Backslash returns to the strip. Grid presets group adjacent windows around focus. Duo needs two tiled windows, Trio and both side stacks need three, Quad needs four, Five needs five and Six needs six. Hover over a layout for details. Strip separates all tiled windows and resets their widths. Hover over a window icon for its title. Use Match All to give every column the selected column’s width. Open the ellipsis menu to swap adjacent columns or move the focused window to another display.
+
+The arrows at the top of the workspace and in the menu bar panel undo and redo changes. In the workspace, Command-Z and Shift-Command-Z also work. Live history covers layout presets, width presets and Match All while the same tiled windows remain in the same order. The playground has separate history for practice, including floating and stacking. Reset clears the playground history. Restore a previous layout at startup in General if desired.
+
+Automation
+----------
+Run these commands in Terminal after starting Bowtie. Adjust the path to match your app location.
+
+  /Applications/Bowtie.app/Contents/Resources/bowtiectl help
+  /Applications/Bowtie.app/Contents/Resources/bowtiectl focus east
+  open 'bowtie://width?ratio=0.5'
+  open 'bowtie://layout?name=4'
+  open 'bowtie://jump?column=2'
+  open 'bowtie://stack'
+  open 'bowtie://undo'
+  open 'bowtie://redo'
+
+Settings, rules and engine
+--------------------------
+In Shortcuts, search by name, group or key combination. Use the filter to see modified, unassigned or conflicting shortcuts. Click the circular arrow beside a modified shortcut to restore the default for your selected style.
+
+In App Rules, select Add Application or choose Add Open App while Bowtie is running. Rules apply as windows enter the strip. To reapply them to current windows, stop and start Bowtie with Resume previous layout off. Preferences are in the app.bowtie.mac defaults domain. The engine log, generated configuration, and local layout state are in ~/Library/Application Support/Bowtie. Layout state can contain window titles and app identifiers. No network service is needed.
+
+The window engine includes Paneru under the MIT License. See Paneru.txt in the app resources.
+
+To open or close the menu without clicking, record a shortcut for Show or hide menu bar controls, or run bowtiectl menu.

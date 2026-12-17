@@ -1,0 +1,24 @@
+#!/bin/zsh
+set -euo pipefail
+verb=${1:-help}
+arg=${2:-}
+case "$verb" in
+  focus|swap) query=direction ;;
+  jump) query=column ;;
+  layout) query=name ;;
+  width) query=ratio ;;
+  resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu) query='' ;;
+  *) echo 'bowtiectl focus west|east|north|south|first|last
+bowtiectl swap west|east|north|south
+bowtiectl jump 1…9
+bowtiectl layout 2|3|2+1|1+2|4|5|6|strip
+bowtiectl width 0.1…1
+bowtiectl resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu'
+     [[ "$verb" == help || "$verb" == --help ]] && exit 0 || exit 2 ;;
+esac
+url="bowtie://$verb"
+if [[ -n "$query" ]]; then
+  [[ "$arg" =~ '^[a-z0-9.+]+$' ]] || { echo 'Invalid or missing argument' >&2; exit 2; }
+  url+="?$query=$arg"
+fi
+/usr/bin/open -g -b app.bowtie.mac "$url"
