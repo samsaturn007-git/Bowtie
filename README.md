@@ -113,6 +113,10 @@ Apps can enforce minimum window sizes. A force quit or a display change can prev
 
 ## Inside Bowtie
 
+**Follow one command from the menu bar to a window.** Start with the actions in [Commands.swift](Sources/Commands.swift), look at how [Workspace.swift](Sources/Workspace.swift) represents the windows, then compare [the engine interface](Sources/Engine.swift) with [the playground](Sources/Playground.swift). The playground is a useful way to inspect layout behavior before granting Accessibility access.
+
+For a concrete test, put two apps in adjacent columns, change the width of one and move focus across the boundary. Watch which window gains focus and which part of the strip stays visible. The [verification notes](Tests/Verification.md) cover checks on a real desktop.
+
 The [SwiftUI and AppKit app](Sources) plans layouts and runs a patched build of [Paneru](https://github.com/karinushka/paneru) as a child process. Bowtie supplies its own settings and state directory. It installs no separate Paneru service.
 
 [Build and test guide](docs/Development.md) · [Verification notes](Tests/Verification.md) · [Engine changes](Engine/Bowtie.patch) · [Paneru MIT license](Engine/Paneru-LICENSE.txt) · [Report an issue](https://github.com/samsaturn007-git/Bowtie/issues)
