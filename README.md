@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; SwiftUI + Rust &nbsp;·&nbsp; v1.3.3
+  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; v1.3.3
 </p>
 
 <p align="center">
