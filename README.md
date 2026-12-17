@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; v1.3.3
+  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; v1.3.3 &nbsp;·&nbsp; <a href="LICENSE">MIT License</a>
 </p>
 
 <p align="center">
@@ -120,3 +120,7 @@ For a concrete test, put two apps in adjacent columns, change the width of one a
 The [SwiftUI and AppKit app](Sources) plans layouts and runs a patched build of [Paneru](https://github.com/karinushka/paneru) as a child process. Bowtie supplies its own settings and state directory. It installs no separate Paneru service.
 
 [Build and test guide](docs/Development.md) · [Verification notes](Tests/Verification.md) · [Engine changes](Engine/Bowtie.patch) · [Paneru MIT license](Engine/Paneru-LICENSE.txt) · [Report an issue](https://github.com/samsaturn007-git/Bowtie/issues)
+
+## License
+
+Bowtie is open source under the [MIT License](LICENSE). Paneru retains its [own MIT license](Engine/Paneru-LICENSE.txt). See the [third-party notices](Engine/ThirdPartyNotices.txt) for the engine’s dependencies.
