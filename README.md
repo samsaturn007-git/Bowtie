@@ -7,7 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="#install"><strong>Build and install</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/samsaturn007-git/Bowtie/releases/latest/download/Bowtie-Apple-Silicon.dmg"><strong>Download DMG</strong></a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#layouts">Layouts</a> &nbsp;·&nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp;·&nbsp;
   <a href="#automation">Automation</a> &nbsp;·&nbsp;
@@ -44,28 +45,22 @@ Presets group neighboring windows around the one you’re using. **Five**, for e
 
 ## Install
 
-Bowtie currently ships as source. You’ll need an **Apple silicon Mac running macOS 14 or later**, Apple Command Line Tools with the **macOS 26 SDK or newer**, Git, and **Rust 1.97.1+** with Cargo. The first build downloads the pinned engine and its dependencies from GitHub and crates.io.
+**[Download Bowtie for Apple silicon](https://github.com/samsaturn007-git/Bowtie/releases/latest/download/Bowtie-Apple-Silicon.dmg)** · macOS 14 or later · [Release notes and checksum](https://github.com/samsaturn007-git/Bowtie/releases/latest)
 
-```sh
-git clone https://github.com/samsaturn007-git/Bowtie.git
-cd Bowtie
-Scripts/build.sh
-Scripts/test.sh --engine
-```
+1. Quit any running copy of Bowtie. Open the downloaded DMG and drag **Bowtie** to **Applications**.
+2. Eject the disk image and open **Bowtie** from Applications.
+3. Try the playground. In **Workspace**, choose **Six**, then **Tabs**. Click the small app icons to switch tabs.
 
-After the checks pass, quit any running copy of Bowtie and install the app.
+> [!IMPORTANT]
+> This build is ad hoc signed and hasn’t been notarized by Apple. If macOS says it can’t verify the developer, check that you downloaded this release from this repository. If you trust the app, go to **System Settings → Privacy & Security**, find Bowtie, and choose **Open Anyway**. See [Apple’s first-open guide](https://support.apple.com/en-us/102445). If macOS reports damage or malware, stop and don’t open it.
 
-```sh
-Scripts/install.sh
-open /Applications/Bowtie.app --args --playground
-```
+### Manage your windows
 
-1. In **Workspace**, try **Six**, then **Tabs**. Click the small app icons to switch tabs. **Reset** brings back the original road trip.
-2. To manage real windows, choose **Allow Access** and enable Bowtie in **System Settings → Privacy & Security → Accessibility**. On some versions of macOS this pane is called **Device Control and Data Access**.
-3. Turn off Stage Manager, quit other window managers, and select **Start Bowtie**. For multiple displays, enable **Displays have separate Spaces**.
+Choose **Allow Access** and enable Bowtie in **System Settings → Privacy & Security → Accessibility**. On some versions of macOS this pane is called **Device Control and Data Access**. If an update invalidates an existing grant, remove the old entry and add the current app from Applications.
 
-> [!NOTE]
-> Local builds are ad hoc signed and aren’t notarized. Keep the app in Applications. If macOS asks for access again after a rebuild, remove the old Accessibility entry and add the current copy. The installer backs up an existing Bowtie bundle under `.build/` before replacing it.
+Turn off Stage Manager, quit other window managers, and select **Start Bowtie**. For multiple displays, enable **Displays have separate Spaces**. You can use the playground without granting access.
+
+Developers can also [build from source](docs/Development.md#build-from-source).
 
 ## Shortcuts
 

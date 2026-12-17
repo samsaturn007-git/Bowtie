@@ -7,7 +7,7 @@ mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
 cp Resources/Info.plist "$app/Contents"
 cp Resources/Bowtie.icns "$app/Contents/Resources"
 cp .build/engine/LICENSE.txt "$app/Contents/Resources/Paneru.txt"
-cp Resources/Coast.png Resources/Guide.txt Scripts/bowtiectl "$app/Contents/Resources"
+cp Resources/Coast.png Resources/Guide.txt Engine/ThirdPartyNotices.txt Scripts/bowtiectl "$app/Contents/Resources"
 cp .build/Bowtie "$app/Contents/MacOS/"
 cp .build/engine/target/fast-release/paneru "$app/Contents/Helpers/BowtieWindows"
 strip -x "$app/Contents/Helpers/BowtieWindows"

@@ -1,12 +1,48 @@
 # Developing Bowtie
 
-Start with the [build requirements and installation steps](../README.md#install). Run the scripts below from the repository root. No Xcode project is required.
+Run these scripts from the repository root. No Xcode project is required. For the prebuilt DMG, see [Install](../README.md#install).
+
+## Build from source
+
+You’ll need an **Apple silicon Mac running macOS 14 or later**, Apple Command Line Tools with the **macOS 26 SDK or newer**, Git, and **Rust 1.97.1+** with Cargo. The first build downloads the pinned engine and its dependencies from GitHub and crates.io.
+
+```sh
+git clone https://github.com/samsaturn007-git/Bowtie.git
+cd Bowtie
+Scripts/build.sh
+Scripts/test.sh --engine
+```
+
+After the checks pass, quit any running copy of Bowtie and install the app.
+
+```sh
+Scripts/install.sh
+open /Applications/Bowtie.app --args --playground
+```
+
+The installer backs up the previous app under `.build/` before replacing it.
 
 ## Build and packaging
 
-`Scripts/build.sh` builds the window engine, compiles the native interface and packages an ad hoc signed app in `dist/Bowtie.app`. The packaging script also creates `dist/Bowtie.zip`. Both outputs are local builds. Public binary distribution would require Developer ID signing and notarization.
+`Scripts/build.sh` builds the window engine, compiles the native interface and packages an ad hoc signed app in `dist/Bowtie.app`. The packaging script also creates `dist/Bowtie.zip`. Both outputs are local builds. The downloadable DMG uses the same ad hoc signing process. Developer ID signing and Apple notarization are separate steps.
 
 The [engine script](../Scripts/engine.sh) prefers a Rust toolchain in `.build/rustup/toolchains/stable-aarch64-apple-darwin` and otherwise uses PATH. It fetches [Paneru at the pinned revision](https://github.com/karinushka/paneru/tree/b23d219c1158eaa16695014aab3fb8ecbaf396c3), applies [Bowtie.patch](../Engine/Bowtie.patch) and copies [bridge.rs](../Engine/bridge.rs) into the checkout. Packaging copies the [upstream license](../Engine/Paneru-LICENSE.txt) into the app. The helper runs with its own Mach service and receives a graceful exit request on shutdown.
+
+## Create a disk image
+
+The release build sets `MACOSX_DEPLOYMENT_TARGET=14.0` and `RUSTFLAGS="--remap-path-prefix=$HOME=/build"` before running `Scripts/build.sh` to keep the local home path out of Rust diagnostics. When updating the engine, review the bundled [third-party notices](../Engine/ThirdPartyNotices.txt) against the locked dependencies.
+
+After testing the app, use Python 3 and dmgbuild on macOS to package it with the Finder background and Applications shortcut.
+
+```sh
+python3 -m venv .build/dmg-tools
+.build/dmg-tools/bin/python -m pip install dmgbuild==2.0.0
+.build/dmg-tools/bin/dmgbuild -s Scripts/dmg.py Bowtie dist/Bowtie-Apple-Silicon.dmg
+hdiutil verify dist/Bowtie-Apple-Silicon.dmg
+(cd dist && shasum -a 256 Bowtie-Apple-Silicon.dmg > Bowtie-Apple-Silicon.dmg.sha256)
+```
+
+Mount the finished DMG, drag the app to a temporary directory, and verify the copied app and its helper with `codesign --verify --deep --strict --verbose`. Check the release version before uploading both files.
 
 ## Interface
 
