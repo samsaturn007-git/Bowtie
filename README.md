@@ -15,6 +15,11 @@
   <a href="Resources/Guide.txt">User guide</a>
 </p>
 
+<p align="center">
+  <a href="https://www.scrolllaunch.com/products/bowtie?ref=badge" target="_blank" rel="noopener">
+  <img src="https://www.scrolllaunch.com/api/badge/bowtie" alt="Featured on ScrollLaunch" width="188" height="48" loading="lazy" />
+</a></p>
+
 **Bowtie puts your Mac windows in a horizontal strip.** Keep your editor wide, stack a terminal under your browser, and scroll sideways to reach the next app. Windows beyond the edge of the screen stay in the strip, right where you left them.
 
 Try it first in the **playground**. Six sample apps take you on a road trip along the California coast. Pick a layout, move a window, or undo the whole experiment without granting access to your desktop.
