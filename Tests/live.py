@@ -1,5 +1,5 @@
 """Read only the six live test windows. Fail closed if the desktop changes."""
-import atexit, json, os, select, subprocess
+import atexit, json, os, select, subprocess, time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -29,6 +29,21 @@ def fixture():
     if Path(str(frames)+'.finish').exists():
         raise RuntimeError('Fixture stopped')
     return json.loads(frames.read_text())
+
+def wait_for_frames():
+    """Allow AppKit animations to finish, including on a busy CI machine."""
+    start = stable_since = time.monotonic()
+    previous = fixture()
+    while time.monotonic() - start < 5:
+        time.sleep(.05)
+        current = fixture()
+        now = time.monotonic()
+        if current != previous:
+            stable_since = now
+            previous = current
+        if now - start >= .76 and now - stable_since >= .25:
+            return
+    raise TimeoutError("Fixture window frames did not settle within five seconds")
 
 def state(ids):
     doc = query('snapshot')

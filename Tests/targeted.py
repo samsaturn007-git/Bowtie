@@ -1,6 +1,6 @@
 """Run with the default margins, gap and initial width. Only apply to fixture IDs."""
-import json, subprocess, time
-from live import fixture, state, query, root
+import json, subprocess
+from live import wait_for_frames, fixture, state, query, root
 
 ids = [row[1] for row in fixture()]
 screen, columns, _ = state(ids)
@@ -23,7 +23,7 @@ def apply(*ops):
         else: raise ValueError(action)
         if not set(targets).issubset(ids): raise RuntimeError('Target is outside fixture')
     query('apply', json.dumps(ops))
-    time.sleep(.76)
+    wait_for_frames()
 
 errors = []
 def check(label, ok, *, geometry=False):

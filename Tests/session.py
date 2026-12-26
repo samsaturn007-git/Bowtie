@@ -1,6 +1,6 @@
 """Exercise the installed app's URL/shortcut command path on an isolated six-window Space."""
-import subprocess, time
-from live import fixture, query, root
+import subprocess
+from live import wait_for_frames, fixture, query, root
 
 ids = [row[1] for row in fixture()]
 def desktop():
@@ -17,7 +17,7 @@ def desktop():
 def command(cmd):
     desktop()
     subprocess.run([root / "Scripts/bowtiectl", *cmd.split()], check=True)
-    time.sleep(.72)
+    wait_for_frames()
     cols, focus, width = desktop()
     frames = {row[1]: row[3:] for row in fixture()}
     groups = [[w['id'] for w in c['windows']] for c in cols]

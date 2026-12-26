@@ -28,9 +28,20 @@ GitHub marked [v2.0.0](https://github.com/samsaturn007-git/Bowtie/releases/tag/v
 
 Ran `python3 Tests/update.py --published` with a disposable build 9 host. Sparkle downloaded build 10 from GitHub and installed it on quit. The new executable, helper and Info.plist matched the release and the updated app passed strict code-signature verification. Bowtie 1.x has no updater and requires a one-time DMG install.
 
+## Post-release live checks
+
+The six-window fixture passed both suites on a regular desktop. One initial test measured the final strip while it was animating. The tests now wait for the fixture to report stable frames before comparing geometry and time out if the windows keep moving.
+
+| Check | Result |
+| --- | --- |
+| `Tests/targeted.py` | 34 passed. Measured widths, swaps, stacks, tabs, floating, retiling and frames for all eight presets. |
+| `Tests/session.py` | 37 passed. Checked navigation, window order, focus, visibility, width matching, undo and redo. The fixture routed CLI URLs to the Swift model in isolation. |
+| Installed application | Installed the verified release DMG, checked the app and helper signatures, and launched the playground from Applications. Its menu opened and closed three times. The packaged Raycast palette and overview scripts opened their respective views through macOS URL dispatch. |
+| Installed command client | Read 15 snapshots from the isolated helper and recovered after an invalid command. |
+
 ## Limits of this run
 
-A separate attempt to rerun the older live preset and navigation scripts stopped at the fixture guard because the active Space was full screen. Those two suites are not counted as 2.0 passes. One built-in display was available. Physical monitor hot-plugging, finger gestures, haptics and Raycast’s host UI remain manual checks. The engine tests simulate multiple displays and gestures. The live exercise used Accessibility access already granted to the test process. It did not change system privacy permissions. The release is ad hoc signed and has no Apple notarization. The older results below apply only to their named versions.
+One built-in display was available. Physical monitor hot-plugging, finger gestures, haptics and Raycast’s host UI remain manual checks. The engine tests simulate multiple displays and gestures. The live window tests used the isolated helper with Accessibility access. The release is ad hoc signed and has no Apple notarization. The older results below apply only to their named versions.
 
 ---
 
