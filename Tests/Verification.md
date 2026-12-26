@@ -22,9 +22,15 @@ A test build of the helper accepted only the six numbered AppKit windows from th
 - Quit the fixture and let workspace restore launch it. All six staggered windows received new IDs and returned to the saved layout. Emergency stop restored the six original window frames.
 - Ran a disposable older host with the bundled Sparkle framework and an isolated preferences domain. The local test served the signed release feed and ZIP on loopback. Both automatic settings defaulted to on. Sparkle installed on quit without a manual update prompt. The installed executable, helper and Info.plist matched the release, and the app passed strict signature verification.
 
+## Published release
+
+GitHub marked [v2.0.0](https://github.com/samsaturn007-git/Bowtie/releases/tag/v2.0.0) as the latest non-prerelease at commit 453eef0. All six GitHub asset digests matched. Downloaded the DMG from the latest link, the versioned ZIP and the standalone playground, and compared each byte for byte with the original. The downloaded DMG passed disk image verification. The public appcast and update ZIP passed Sparkle signature verification.
+
+Ran `python3 Tests/update.py --published` with a disposable build 9 host. Sparkle downloaded build 10 from GitHub and installed it on quit. The new executable, helper and Info.plist matched the release and the updated app passed strict code-signature verification. Bowtie 1.x has no updater and requires a one-time DMG install.
+
 ## Limits of this run
 
-One built-in display was available. Physical monitor hot-plugging, finger gestures, haptics and Raycast’s host UI remain manual checks. The engine tests simulate multiple displays and gestures. The live exercise used Accessibility access already granted to the test process. It did not change system privacy permissions. The release is ad hoc signed and has no Apple notarization. The older results below apply only to their named versions.
+A separate attempt to rerun the older live preset and navigation scripts stopped at the fixture guard because the active Space was full screen. Those two suites are not counted as 2.0 passes. One built-in display was available. Physical monitor hot-plugging, finger gestures, haptics and Raycast’s host UI remain manual checks. The engine tests simulate multiple displays and gestures. The live exercise used Accessibility access already granted to the test process. It did not change system privacy permissions. The release is ad hoc signed and has no Apple notarization. The older results below apply only to their named versions.
 
 ---
 
