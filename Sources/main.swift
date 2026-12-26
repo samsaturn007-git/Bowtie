@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Sparkle
 
 final class Dashboard: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -28,8 +29,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = Model()
     var menuBar: MenuBar!
     var panel: Dashboard!
+    var updater: SPUStandardUpdaterController!
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        updater = SPUStandardUpdaterController(startingUpdater:true,updaterDelegate:nil,userDriverDelegate:nil)
+        model.autoUpdate = updater.updater.automaticallyChecksForUpdates && updater.updater.automaticallyDownloadsUpdates
+        model.updatePolicy = { [weak self] enabled in
+            self?.updater.updater.automaticallyChecksForUpdates = enabled
+            self?.updater.updater.automaticallyDownloadsUpdates = enabled
+            self?.model.autoUpdate = enabled
+        }
+        model.updateCheck = { [weak self] in self?.updater.checkForUpdates(nil) }
+        model.closeDashboard = { [weak self] in self?.panel.orderOut(nil) }
         menuBar = MenuBar(model: model)
         panel = Dashboard(contentRect:NSRect(x:0,y:0,width:955,height:718),
                           styleMask:[.titled,.closable,.resizable,.miniaturizable,.fullSizeContentView,.nonactivatingPanel],
@@ -55,7 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.boot(resume: !playground)
         let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         let updated = UserDefaults.standard.string(forKey: "lastShownBuild") != version
-        if playground || updated || !model.prefs.resume || !model.trusted {
+        if model.recovery != nil { open(.spaces) }
+        else if playground || updated || !model.prefs.resume || !model.trusted {
             open(.workspace)
             UserDefaults.standard.set(version, forKey: "lastShownBuild")
         }
@@ -77,12 +89,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let action = Action.parse(url) else { continue }
             if action == "menu" { menuBar.toggle() }
             else if action == "show" { open(.workspace) }
-            else if model.running { model.run(action) }
+            else if ["palette","builder","overview","save","stop"].contains(action) || model.running { model.run(action) }
             else { open(.workspace); model.error = "Start Bowtie before using automation." }
         }
     }
     func windowDidResignKey(_ notification: Notification) { model.recording = nil }
-    func windowWillClose(_ notification:Notification) { model.recording = nil }
+    func windowWillClose(_ notification:Notification) { model.recording = nil; model.overlay = nil }
     func applicationWillTerminate(_ notification: Notification) { model.quit() }
 }
 let app = NSApplication.shared

@@ -1,0 +1,109 @@
+--- a/src/ecs/state.rs
++++ b/src/ecs/state.rs
+@@ -623,5 +623,8 @@
+                     number: strip.virtual_index + 1,
+                     native_id: strip.id(),
+-                    active: active_workspace,
++                    // Mark the visible strip on each display for Bowtie profiles.
++                    active: active_workspace || (selected_workspace && self.displays.get(child.parent())
++                        .is_ok_and(|(display, _, active)| !active && self.window_manager
++                            .active_display_space(display.id()).is_ok_and(|space| space == strip.id()))),
+                     columns: std::sync::Arc::new(columns),
+                     floating: std::sync::Arc::new(floating),
+--- a/src/tests/state.rs
++++ b/src/tests/state.rs
+@@ -1297,4 +1297,58 @@
+
+ #[test]
++fn bowtie_profile_reveals_a_tab_without_stealing_focus() {
++    use crate::tests::harness::TestHarness;
++    use crate::types::windowset::LayoutOp;
++    use crate::types::wire::{OpOutcome, Response};
++
++    let mut harness = TestHarness::new().with_windows(3).with_focused_window(0);
++    harness.advance(std::time::Duration::from_millis(500));
++    let ops = vec![
++        LayoutOp::Stack {
++            window: 2,
++            onto: 1,
++            tabs: true,
++        },
++        LayoutOp::RevealTab(2),
++        LayoutOp::Focus(0),
++    ];
++    assert_eq!(
++        apply_ops(&mut harness, ops),
++        Response::Applied(vec![OpOutcome::Applied; 3])
++    );
++    harness.advance(std::time::Duration::from_millis(500));
++    let snapshot = extract_window_set(harness.world()).unwrap();
++    assert_eq!(snapshot.focused(), Some(0));
++    let tab = snapshot
++        .current()
++        .unwrap()
++        .columns
++        .iter()
++        .find(|column| column.windows.len() == 2)
++        .unwrap();
++    assert_eq!(tab.top().unwrap().id, 2);
++}
++
++#[test]
++fn bowtie_visible_workspace_on_each_display() {
++    use crate::tests::{EXT_DISPLAY_ID, EXT_WORKSPACE_ID, harness::TestHarness};
++    let mut harness = TestHarness::new().with_windows(3).with_display(
++        EXT_DISPLAY_ID,
++        IRect::new(TEST_DISPLAY_WIDTH, 0, TEST_DISPLAY_WIDTH * 2, TEST_DISPLAY_HEIGHT),
++        vec![EXT_WORKSPACE_ID, EXT_WORKSPACE_ID + 1],
++    );
++    harness.advance(std::time::Duration::from_millis(500));
++    let snapshot = extract_window_set(harness.world()).unwrap();
++    assert_eq!(snapshot.displays().len(), 2);
++    for screen in snapshot.displays() {
++        let visible: Vec<_> = screen.workspaces.iter().filter(|s| s.active).collect();
++        assert_eq!(visible.len(), 1, "expected one on-screen desktop on {}", screen.id);
++        if screen.id == EXT_DISPLAY_ID {
++            assert_eq!(visible[0].native_id, EXT_WORKSPACE_ID);
++        }
++    }
++}
++
++#[test]
+ fn test_window_set_keeps_the_column_structure_a_flat_query_loses() {
+     use crate::tests::harness::TestHarness;
+--- a/src/types/windowset.rs
++++ b/src/types/windowset.rs
+@@ -68,4 +68,6 @@
+     /// Give `window` a column of its own again.
+     Unstack(WinID),
++    /// Select a tab in a background group without changing keyboard focus.
++    RevealTab(WinID),
+ }
+
+@@ -86,4 +88,5 @@
+             | LayoutOp::SetWidth { window, .. }
+             | LayoutOp::SetFrame { window, .. }
++            | LayoutOp::RevealTab(window)
+             | LayoutOp::Stack { window, .. } => Some(*window),
+             LayoutOp::View { .. } => None,
+--- a/src/ecs/layout_ops.rs
++++ b/src/ecs/layout_ops.rs
+@@ -560,4 +560,18 @@
+         }
+
++        LayoutOp::RevealTab(_) => {
++            let entity = entity.expect("RevealTab names a window");
++            let Some(mut item) = workspaces
++                .iter_mut()
++                .find(|item| item.strip.is_tabbed_display(entity))
++            else {
++                return Err("the window is not in a tab group".into());
++            };
++            if item.strip.set_active_tab(entity) {
++                commands.reshuffle_around(entity);
++                batch.notify_subscribers = true;
++            }
++        }
++
+         LayoutOp::Unstack(_) => {
+             let entity = entity.expect("Unstack names a window");

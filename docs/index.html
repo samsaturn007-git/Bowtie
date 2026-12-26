@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Bowtie • Interactive Playground</title>
+  <link rel="stylesheet" href="playground.css">
+  <script src="playground.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 40 26" width="38" aria-hidden="true"><path d="M2 4Q2 0 6 2L20 10 34 2Q38 0 38 4V22Q38 26 34 24L20 16 6 24Q2 26 2 22Z"/></svg>Bowtie</div>
+    <span>Playground</span>
+    <a href="https://github.com/samsaturn007-git/Bowtie">GitHub ↗</a>
+    <a class="primary" href="https://github.com/samsaturn007-git/Bowtie/releases/latest">Get Bowtie</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div><h1>Your desktop, without boundaries.</h1>
+        <p>Scroll through windows. Design your layouts. Switch entire workspaces.</p></div>
+      <div class="tools">
+        <button id="undo" aria-label="Undo" title="Undo">↶</button>
+        <button id="redo" aria-label="Redo" title="Redo">↷</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="stage">
+      <section class="desktop" aria-label="Sample desktop">
+        <div id="strip"></div>
+        <div id="dock"></div>
+      </section>
+      <aside>
+        <div class="group">
+          <h2>Layouts</h2>
+          <div id="presets"></div>
+        </div>
+        <div class="group">
+          <h2>Column width <output id="ratio"></output></h2>
+          <input type="range" id="width" min="10" max="100" aria-label="Column width">
+          <div id="actions">
+            <button id="stack">Stack left</button>
+            <button id="unstack">Separate</button>
+            <button id="tabs">Tabs</button>
+            <button id="match">Match all</button>
+          </div>
+        </div>
+        <div class="group">
+          <h2>Workspaces</h2>
+          <form id="save">
+            <input aria-label="Workspace name" placeholder="Workspace name" required maxlength="48">
+            <button>Save</button>
+          </form>
+          <div id="saved"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="hint">
+      <strong id="position" aria-live="polite"></strong>
+      <span>Use ← → or swipe sideways. Drag a window onto another to stack.</span>
+      <button id="export">Export layout ↓</button>
+    </div>
+    <p class="privacy">Six simulated windows. Changes stay in this browser. No desktop access needed.</p>
+  </main>
+  <template id="samples">
+    <div class="files"><b>Road trip</b><div><span>Photos</span><span>Maps</span><span>Cabins</span><span>Tickets</span></div></div>
+    <div class="browser"><em>Big Sur</em><small>California • Highway 1</small></div>
+    <div class="notes"><b>Weekend list</b><p>Book a cabin</p><p>Download maps</p><p>Pack the camera</p><p>Pick up snacks</p></div>
+    <div class="music"><strong>♫</strong><b>Pacific Highway</b><p>◀︎　 ▷　 ▶︎</p></div>
+    <div class="calendar"><b>Saturday</b><strong>14</strong><span>Drive to Big Sur</span></div>
+    <div class="mail"><strong>✉</strong><b>Cabin reservation</b><p>Your stay is confirmed.</p></div>
+  </template>
+</body>
+</html>

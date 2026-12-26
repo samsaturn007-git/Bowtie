@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; v1.3.3 &nbsp;·&nbsp; <a href="LICENSE">MIT License</a>
+  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; 2.0 source &nbsp;·&nbsp; <a href="LICENSE">MIT License</a>
 </p>
 
 <p align="center">
@@ -20,9 +20,27 @@
   <img src="https://www.scrolllaunch.com/api/badge/bowtie" alt="Featured on ScrollLaunch" width="188" height="48" loading="lazy" />
 </a></p>
 
+## Your desktop, without boundaries.
+
+Scroll through windows. Design your layouts. Switch entire workspaces.
+
 **Bowtie puts your Mac windows in a horizontal strip.** Keep your editor wide, stack a terminal under your browser, and scroll sideways to reach the next app. Windows beyond the edge of the screen stay in the strip, right where you left them.
 
 Try it first in the **playground**. Six sample apps take you on a road trip along the California coast. Pick a layout, move a window, or undo the whole experiment without granting access to your desktop.
+
+### Try Bowtie 2.0
+
+The 2.0 features are on `main`. The **Download DMG** button tracks the latest published release. To try the new native features now, [build the app](docs/Development.md#build-from-source).
+
+**Try the browser playground** on any desktop. [Download the source ZIP](https://github.com/samsaturn007-git/Bowtie/archive/refs/heads/main.zip), unzip it and open [docs/index.html](docs/index.html). Use the arrow keys or swipe, drag a window onto another, save a workspace, then export a JSON layout to the Mac app. The demo runs offline.
+
+- **Workspaces** save window order, widths, stacks, tabs, floating frames and focus. Assign a shortcut, launch missing apps or save a profile for all connected displays.
+- **Overview** opens with Control–Option–O. Search by title, navigate with the arrows and press Return. Escape cancels.
+- **Command palette** opens with Command–K in the dashboard or Control–Option–Command–K while tiling. Search actions and windows, or enter a percentage.
+- **Layout Builder** lets you mix columns, stacks and tabs. Import a design, customize it and [contribute it to the gallery](docs/Gallery.md).
+- **Focus mode** expands the current column and tabs its stack. Use Control–Option–Z again to restore it. **Emergency stop** uses Control–Option–Shift–Escape.
+
+[View the builder](docs/images/Builder.png) · [Open the 2.0 guide](Resources/Guide.txt) · [Raycast scripts](Raycast)
 
 ## From the menu bar
 
@@ -38,8 +56,8 @@ Click the bow tie to focus a window, change its width, or apply a layout. Right-
 
 - **Scroll and focus.** Hold <kbd>Option</kbd> and scroll horizontally, use the arrow shortcuts, or pick an app icon to jump straight to a window.
 - **Stack, tab, or float.** Put two windows in one column, turn that stack into tabs, or float a window above the strip. Choose **Tile** to bring it back.
-- **Set a width once.** Choose ¼, ⅓, ½, ⅔, ¾, or full width. **Match All** applies the selected width to every column.
-- **Remember each app.** Give an app a starting width or keep it floating. Add a rule directly from your open apps.
+- **Set a width once.** Choose ¼, ⅓, ½, ⅔, ¾, full width, or enter 10–100%. **Match All** applies the selected width to every column.
+- **Remember each app.** Set a starting width, float a window or open it in the background. Filter by title and use Apply Rules Now for existing windows.
 - **Undo a layout.** Step back through layouts, widths, and Match All while the same tiled windows remain in order. Stop Bowtie normally to restore the original frames.
 
 ## Layouts
@@ -73,6 +91,10 @@ The default style leaves Option–Arrow and Control–Tab available to your edit
 
 | Action | Default keys |
 | :--- | :--- |
+| Command palette / overview | ⌃⌥⌘K / ⌃⌥O |
+| Focus mode | ⌃⌥Z |
+| Stash a window / toggle the last scratchpad | ⌃⌥⇧P / ⌃⌥P |
+| Emergency stop | ⌃⌥⇧Esc |
 | Focus a neighbor | <kbd>⌃</kbd> <kbd>⌥</kbd> + arrow |
 | Swap with a neighbor | <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⇧</kbd> + arrow |
 | Jump to a column | <kbd>⌃</kbd> <kbd>⌥</kbd> + 1–9 |
@@ -104,15 +126,19 @@ ctl=/Applications/Bowtie.app/Contents/Resources/bowtiectl
 "$ctl" width 0.5        # Give the focused column half the screen
 "$ctl" layout 4         # Arrange four tiled windows in a grid
 "$ctl" menu             # Toggle the menu bar panel
+"$ctl" workspace 1     # Restore the first saved workspace
+"$ctl" overview        # Toggle interactive overview
 "$ctl" help             # List commands
 
 open 'bowtie://layout?name=3'
 open 'bowtie://undo'
 ```
 
+For Raycast, add the [Script Commands](https://github.com/raycast/script-commands) directory at `/Applications/Bowtie.app/Contents/Resources/Raycast` in Raycast settings. Use the number shown next to a saved workspace. The scripts expect an installation in Applications.
+
 ## Privacy and compatibility
 
-Bowtie uses Accessibility to move and resize windows. The live switcher shows app icons and window titles without capturing window contents. Preferences, engine logs, and layout state stay on your Mac. Saved layouts can contain window titles and app identifiers. See the [user guide](Resources/Guide.txt) for storage locations and setup help.
+Bowtie uses Accessibility to move and resize windows. The dashboard switcher uses icons and titles. Interactive overview can show live previews if macOS already grants screen recording access. Otherwise it uses icons and titles. Preferences, engine logs, and layout state stay on your Mac. Saved layouts can contain window titles and app identifiers. Settings exports include that private information. Share Layout Builder exports instead. Manual gallery refreshes and opt-in [Sparkle](https://sparkle-project.org/documentation/) updates contact GitHub. No account or analytics are required. See the [user guide](Resources/Guide.txt) for storage locations and setup help.
 
 Apps can enforce minimum window sizes. A force quit or a display change can prevent exact restoration. The engine uses private window server interfaces, so macOS updates may affect compatibility.
 

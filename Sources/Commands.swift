@@ -91,6 +91,15 @@ struct Action: Identifiable {
         section = "Width presets"
         for i in widths.indices { add("width \(widths[i])",widthNames[i]+" width") }
         section = "Bowtie"
+        add("palette","Command palette",40,controlKey|optionKey|cmdKey)
+        add("overview","Interactive overview",31,controlKey|optionKey)
+        add("builder","Layout builder")
+        add("save","Save current arrangement")
+        add("rules","Apply Rules Now")
+        add("zen","Toggle focus mode",6,controlKey|optionKey)
+        add("stash","Add focused window to scratchpad",35,controlKey|optionKey|shiftKey)
+        add("scratchpad","Toggle last scratchpad window",35,controlKey|optionKey)
+        add("stop","Emergency stop",53,controlKey|optionKey|shiftKey)
         add("undo","Undo layout")
         add("redo","Redo layout")
         add("show","Show workspace")
@@ -98,6 +107,9 @@ struct Action: Identifiable {
         return results
     }
     static func parse(_ tokens: [String]) -> String? {
+        if tokens.count == 2, tokens[0] == "workspace", let index = Int(tokens[1]), (1...999).contains(index) {
+            return "workspace \(index)"
+        }
         if tokens.count == 2, tokens[0] == "jump" { return parse(["focus",tokens[1]]) }
         if tokens.count == 2, tokens[0] == "width", let r = Double(tokens[1]), (0.1...1).contains(r) { return "width \(r)" }
         let value = tokens.joined(separator:" ")
@@ -106,7 +118,7 @@ struct Action: Identifiable {
     static func parse(_ url: URL) -> String? {
         guard url.scheme == "bowtie", let verb = url.host else { return nil }
         let query = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems ?? []
-        let key = ["focus":"direction","swap":"direction","width":"ratio","layout":"name","jump":"column"]
+        let key = ["focus":"direction","swap":"direction","width":"ratio","layout":"name","jump":"column","workspace":"index"]
         return parse([verb] + [query.first { $0.name == key[verb] }?.value].compactMap { $0 })
     }
 }

@@ -51,6 +51,7 @@ enum Preview {
         app.setActivationPolicy(.accessory)
         app.applicationIconImage = NSImage(contentsOfFile: "Resources/Bowtie.icns")
         let model = Model()
+        model.prefs = Settings()
         model.trusted = false
         let root = PanelView().environmentObject(model).environment(\.appearsActive, true)
         if CommandLine.arguments.contains("--menu-only") { model.live = .demo; try testMenu(model); return }
@@ -107,6 +108,21 @@ enum Preview {
         try capture(panel, "compact")
         panel.setContentSize(size)
         panel.appearance = NSAppearance(named: .darkAqua)
+        model.page = .workspace
+        model.overlay = .palette
+        try capture(panel,"palette")
+        model.overlay = .overview
+        try capture(panel,"overview")
+        model.overlay = nil
+        model.page = .builder
+        try capture(panel,"builder")
+        model.saveSpace("Weekend",profile:false)
+        model.page = .spaces
+        try capture(panel,"spaces")
+        model.prefs.rules = [Rule(id:"com.apple.Safari",name:"Safari",treatment:6,title:"Guide",percent:45)]
+        model.page = .rules
+        try capture(panel,"rules")
+        model.page = .workspace
         model.running = true
         model.trusted = true
         try capture(panel, "live-empty")

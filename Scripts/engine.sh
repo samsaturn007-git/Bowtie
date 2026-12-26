@@ -16,6 +16,11 @@ if git apply --check "$root/Engine/Bowtie.patch" 2>/dev/null; then
 else
     git apply --check --reverse "$root/Engine/Bowtie.patch"
 fi
+if git apply --check "$root/Engine/Displays.patch" 2>/dev/null; then
+    git apply "$root/Engine/Displays.patch"
+else
+    git apply --check --reverse "$root/Engine/Displays.patch"
+fi
 cmp -s "$root/Engine/bridge.rs" src/bridge.rs || cp "$root/Engine/bridge.rs" src/bridge.rs
 if [[ -d "$root/.build/rustup/toolchains/stable-aarch64-apple-darwin/bin" ]]; then
     export PATH="$root/.build/rustup/toolchains/stable-aarch64-apple-darwin/bin:$PATH"

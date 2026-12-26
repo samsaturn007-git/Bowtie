@@ -39,6 +39,11 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     func update() {
+        let position = model.running && model.prefs.indicator && model.live.columns.count > 1
+            ? model.live.index.map { "\($0 + 1)/\(model.live.columns.count)" } ?? "" : ""
+        item.button?.imagePosition = position.isEmpty ? .imageOnly : .imageLeading
+        item.button?.font = .monospacedDigitSystemFont(ofSize:11,weight:.medium)
+        item.button?.title = position
         item.button?.toolTip = "Bowtie · " + model.status + "\nRight-click to open the workspace"
         item.button?.setAccessibilityValue(model.status)
     }

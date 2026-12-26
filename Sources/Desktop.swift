@@ -43,6 +43,7 @@ struct MiniWindow: View {
     @Environment(\.colorScheme) var theme
     @Environment(\.accessibilityReduceTransparency) var opaque
     @Environment(\.accessibilityReduceMotion) var reduce
+    @EnvironmentObject var m: Model
     @LocalState private var hover = false
     let tile: Tile
     let focused: Bool
@@ -79,7 +80,7 @@ struct MiniWindow: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipShape(shape)
             .overlay(shape.stroke(.white.opacity(focused ? 0.95 : 0.52), lineWidth: 1))
-            .overlay(shape.inset(by: -3).stroke(focused ? Color.white : .clear, lineWidth: 2.5))
+            .overlay(shape.inset(by: -3).stroke(focused ? m.prefs.focusColor : .clear, lineWidth: m.prefs.border ? m.prefs.borderWidth : 2.5))
             .compositingGroup()
             .shadow(color: Color.black.opacity(focused ? 0.35 : 0.2), radius: focused ? 10 : 6, y: 5)
             .animation(reduce ? nil : .easeOut(duration: 0.16), value: hover)
@@ -180,9 +181,10 @@ struct Desktop: View {
                         }
                     }
                     .frame(width: item.rect.width, height: item.rect.height)
+                    .modifier(StackDrop(tile:item.tile,floating:item.floating))
                     .offset(x: item.rect.minX, y: item.rect.minY)
                     .help(item.tile.label)
-                    .transition(reduce ? .identity : .opacity)
+                    .transition(reduce || !m.prefs.animate ? .identity : .scale(scale:0.94).combined(with:.opacity))
                 }
                 if !strip.windows.isEmpty {
                     Switcher(capacity: 10)
@@ -192,7 +194,7 @@ struct Desktop: View {
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .animation(reduce ? nil : .snappy(duration: 0.32), value: strip)
+            .animation(reduce || !m.prefs.animate ? nil : .smooth(duration: 4.8 / m.prefs.speed), value: strip)
         }
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.14), lineWidth: 1))

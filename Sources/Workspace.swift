@@ -23,6 +23,8 @@ struct PanelView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             switch m.page {
                             case .workspace: Workspace(height: geo.size.height)
+                            case .spaces: SpacesView()
+                            case .builder: LayoutStudio()
                             case .general: General()
                             case .gestures: Gestures()
                             case .shortcuts: Shortcuts()
@@ -40,6 +42,16 @@ struct PanelView: View {
             .frame(maxWidth: m.page == .workspace ? 1060 : 780)
             .padding(.horizontal, Metrics.inset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .disabled(m.overlay != nil)
+        .overlay {
+            if let tool = m.overlay {
+                ZStack {
+                    Color.black.opacity(0.28).onTapGesture { m.overlay = nil }
+                    if tool == .palette { CommandPalette() }
+                    else { SampleOverview() }
+                }
+            }
         }
         .background(scheme == .dark ? Color(hex: 0x1C1C1E) :
                         m.page == .workspace ? .white : Color(hex: 0xF6F6F8))
@@ -61,6 +73,14 @@ struct PanelView: View {
                 }
             }
             Spacer()
+            if m.page == .workspace {
+                Button { m.run("overview") } label: {
+                    Label("Overview",systemImage:"rectangle.grid.2x2")
+                }.actionStyle().controlSize(.large).help(m.hint("overview","Open overview"))
+            }
+            Button { m.run("palette") } label: {
+                Image(systemName:"command").frame(width:22)
+            }.actionStyle().controlSize(.large).help(m.hint("palette","Command palette")).accessibilityLabel("Command palette")
             if m.page == .workspace && !m.busy && !m.strip.windows.isEmpty {
                 HistoryButtons()
                 if !m.running {
@@ -106,7 +126,7 @@ private struct Sidebar: View {
                 if page == .general || page == .setup {
                     Text(page == .general ? "Settings" : "Support")
                         .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
-                        .padding(.leading, 12).padding(.top, 17).padding(.bottom, 4)
+                        .padding(.leading, 12).padding(.top, 10).padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                 }
                 let active = m.page == page
@@ -121,7 +141,7 @@ private struct Sidebar: View {
                                 .foregroundStyle(active ? Color.white : .orange)
                                 .accessibilityLabel(page == .setup ? "Setup needed" : "Shortcut conflicts")
                         }
-                    }.padding(.horizontal, 11).frame(height: 35)
+                    }.padding(.horizontal, 11).frame(height: 32)
                         .foregroundStyle(active ? Color.white : Color.primary)
                         .background {
                             if active {
@@ -225,6 +245,7 @@ private struct Workspace: View {
                     HStack {
                         Heading("Column Width")
                         Spacer()
+                        WidthField()
                         Button("Match All") { m.run("balance") }
                             .controlSize(.small).disabled(!strip.allows("balance"))
                             .help(m.hint("balance", "Match all columns to the focused width"))
@@ -233,7 +254,7 @@ private struct Workspace: View {
                 }.padding(.top, compact ? 0 : 4)
                 if !compact || strip.index == nil {
                     Label(strip.index == nil ? "Select a window above to change its width." :
-                            "Hold Option and scroll sideways to move between columns.",
+                            "Hold \(m.prefs.scrollLabel) and scroll sideways to move between columns.",
                           systemImage: strip.index == nil ? "cursorarrow" : "option")
                         .font(.callout).foregroundStyle(Color.detail)
                         .frame(maxWidth: .infinity)
@@ -267,7 +288,7 @@ private struct EmptyDesktop: View {
                 LayoutGlyph(layout: .two).frame(width: 32, height: 21).foregroundStyle(.secondary)
             }
             Divider()
-            Line("Switch columns", "Hold Option and scroll sideways, or use your focus shortcuts.") {
+            Line("Switch columns", "Hold \(m.prefs.scrollLabel) and scroll sideways, or use your focus shortcuts.") {
                 Button("Shortcuts") { m.page = .shortcuts }.actionStyle()
             }
             Divider()
@@ -304,6 +325,10 @@ private struct WindowTools: View {
             tool("tabbeddisplay", "macwindow.on.rectangle", tabs ? "Split" : "Tabs", hint: tabs ? "Show as stack" : "Show stacked windows as tabs")
             tool("manage", "square.on.square", strip.isFloating ? "Tile" : "Float", hint: strip.isFloating ? "Return window to the strip" : "Keep this window outside the strip")
             Menu {
+                Button(m.focusBackup == nil ? "Enter Focus Mode" : "Exit Focus Mode") { perform("zen") }
+                Button("Add to Scratchpad") { perform("stash") }
+                Button("Open Scratchpad") { dismiss(); m.show?(.spaces) }
+                Divider()
                 Button("Swap Left") { perform("swap west") }.disabled(!strip.allows("swap west"))
                 Button("Swap Right") { perform("swap east") }.disabled(!strip.allows("swap east"))
                 Button("Match All Widths") { perform("balance") }.disabled(!strip.allows("balance"))
@@ -400,6 +425,16 @@ struct QuickPanel: View {
                     Image(systemName: "gearshape").frame(width: 30, height: 30)
                 }.buttonStyle(PressStyle()).help("Settings   ⌘,").accessibilityLabel("Settings")
                 Menu {
+                    Button("Command Palette") { dismiss(); m.run("palette") }
+                    Button("Overview") { dismiss(); m.run("overview") }
+                    Button("Layout Builder") { dismiss(); m.show?(.builder) }
+                    Menu("Workspaces") {
+                        Button("Manage Workspaces…") { dismiss(); m.show?(.spaces) }
+                        ForEach(m.prefs.spaces.filter { $0.sample != m.running }) { space in
+                            Button(space.name) { dismiss(); m.restoreSpace(space) }
+                        }
+                    }
+                    Divider()
                     Button("Keyboard Shortcuts") { dismiss(); m.show?(.shortcuts) }
                     Button("Mac Setup") { dismiss(); m.show?(.setup) }
                     Button("About Bowtie") { dismiss(); m.show?(.about) }

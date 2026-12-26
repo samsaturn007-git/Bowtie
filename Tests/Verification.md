@@ -1,3 +1,24 @@
+# Bowtie 2.0 source verification
+
+Tested December 26, 2026 on Apple silicon with macOS 27.3 and Swift 6.4.4. [Development](../docs/Development.md) lists the commands and prerequisites.
+
+| Area | Observed result |
+| --- | --- |
+| Native app | Built the app and ZIP. The extracted app passed strict, deep code-signature verification. Launched in playground mode. |
+| Swift and packaged helper | 1,195 checks passed. Includes 1.x preferences, invalid imports, gallery validation, title filters, widths, saved layouts, changed IDs, duplicate app windows, missing windows, background tabs, drag targets, display profiles and Rust operation parsing. |
+| Rust engine | 908 passed, zero failures. One child-process configuration test was marked ignored for the main run and passed in its separate invocation. Includes a simulated second monitor and restoring a background tab without taking focus. |
+| Keyboard and model | 66 local Carbon dispatch checks passed. Registered and released all 44 defaults. Playground checks covered workspace switching, scratchpad, focus, Apply Rules Now, command overlays, stop and recovery from a damaged checkpoint. |
+| Native previews | Rendered the dashboard, compact and wide sizes, command palette, sample overview, layout builder, saved workspaces and rules. The nine simulated menu states, layout tiles on reopen, Escape and rapid reopen checks passed. |
+| Lifecycle | The isolated test killed a disposable helper and checked restart, checkpoint replay, automatic profile selection, overview dispatch, normal stop and stop during startup. |
+| Browser | Chromium and Firefox passed the static site and standalone HTML checks. Covered presets, drag stacking, tabs, separation, history, custom and matched widths, local storage, JSON download, keyboard navigation, responsive widths and offline loading. |
+| Integrations | All five Raycast scripts emitted the expected URLs in the test harness. Generated a local Sparkle appcast and verified the signature on the versioned ZIP. |
+
+## Remaining live checks
+
+The installed 1.x application and its running desktop were outside this run. Before publishing a release, use an isolated Space with Accessibility enabled to check physical input, live overview and permissions, app launching, scratchpad window behavior, focus borders, drag stacking and restoration of real frames. Attach and disconnect physical displays and check profile selection. Exercise the scripts in Raycast and install an update from a published feed using an older build. The older results below apply only to their named versions.
+
+---
+
 # Bowtie 1.3.2 and 1.3.1 verification
 
 Tested December 17, 2026 on Apple silicon with macOS 27.2.1 and a 1470-point built-in display. The two builds have byte-identical window manager helpers. Version 1.3.2 changes the SwiftUI layout buttons.

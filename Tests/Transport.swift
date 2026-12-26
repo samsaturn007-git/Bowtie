@@ -18,6 +18,57 @@ enum TransportTests {
         // Exercise our Carbon callback inside this test process. No keystrokes
         // are posted to the system and no commands go to the user’s windows.
         _ = NSApplication.shared
+        let model = Model()
+        model.prefs = Settings()
+        model.resetDemo()
+        model.run("layout 4")
+        let quad = model.demo
+        model.saveSpace("Four",profile:false)
+        model.run("layout strip")
+        model.run("workspace 1")
+        precondition(model.demo == quad)
+        model.run("zen")
+        precondition(model.demo.focusedColumn?.width_ratio == 1 && model.demo.focusedColumn?.kind == "tabs")
+        model.run("zen")
+        precondition(model.demo == quad)
+        model.run("stash")
+        precondition(model.scratch.first?.hidden == true && model.demo.windows.count == 5)
+        model.run("scratchpad")
+        precondition(model.demo.isFloating && model.demo.windows.count == 6)
+        model.toggleScratch(2,remove:true)
+        precondition(model.scratch.isEmpty)
+        model.run(model.prefs.spaces[0].shortcut)
+        precondition(model.demo == quad)
+        model.prefs.rules = [Rule(id:"com.apple.Safari",name:"Safari")]
+        model.run("rules")
+        precondition(model.demo.isFloating)
+        model.run("undo")
+        precondition(model.demo == quad)
+        model.run("palette")
+        precondition(model.overlay == .palette)
+        model.run("overview")
+        precondition(model.overlay == .overview)
+        model.busy = true
+        model.run("stop")
+        precondition(!model.busy && model.requestedStop && !model.prefs.resume)
+        model.live = .demo
+        model.live.columns[0].windows[0].title = "Confidential"
+        precondition(!model.diagnosticReport.contains("Confidential"))
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:temp,withIntermediateDirectories:false)
+        defer { try? FileManager.default.removeItem(at:temp) }
+        let store = RecoveryStore(directory:temp)
+        var saved = model.prefs.spaces[0]
+        try store.write(saved)
+        saved.name = "Newer"
+        saved.launch = true
+        try store.write(saved)
+        precondition(store.read()?.name == "Newer" && store.read()?.launch == false)
+        try Data("partial".utf8).write(to:temp.appendingPathComponent("session.json"))
+        precondition(store.read()?.name == "Four")
+        store.clear()
+        precondition(store.read() == nil)
+        print("Workspace, focus, scratchpad, rules, overlays, stop, diagnostics and recovery checks passed")
         let keys = HotKeys.shared
         let actions = Action.all(0)
         var received: [String] = []

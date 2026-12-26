@@ -46,40 +46,51 @@ let widthNames = ["¼","⅓","½","⅔","¾","Full"]
 
 let widthDescriptions = ["Quarter width", "One third width", "Half width", "Two thirds width", "Three quarters width", "Full width"]
 
-struct Tile: Decodable, Identifiable, Equatable {
+struct Tile: Codable, Identifiable, Equatable {
     var id: Int
     var app_name: String
     var bundle_id: String
     var title: String? = nil
+    var frame: WindowFrame? = nil
     var label: String {
         guard let title, !title.isEmpty, title != app_name else { return app_name }
         return app_name + " — " + title
     }
 }
-struct Column: Decodable, Equatable {
+struct Column: Codable, Equatable {
     var kind = "single"
     var width_ratio = 0.5
     var selected = 0
     var windows: [Tile]
-    var top: Tile { windows[min(selected, windows.count-1)] }
+    var top: Tile { windows[windows.indices.contains(selected) ? selected : 0] }
 }
-struct ScreenSet: Decodable {
-    struct Display: Decodable {
+struct ScreenSet: Codable {
+    struct Display: Codable {
+        var id: UInt32? = nil
+        var frame: WindowFrame? = nil
         var active: Bool
         var workspaces: [Strip]
     }
     var displays: [Display]
     var focused: Int?
     var current: Strip? {
-        guard var s = displays.first(where: \.active)?.workspaces.first(where: \.active) else { return nil }
-        s.focus = focused
+        guard let s = displays.first(where: \.active)?.workspaces.first(where: \.active) else { return nil }
+        return s.cleaned(focus: focused)
+    }
+}
+extension Strip {
+    func cleaned(focus: Int?) -> Strip {
+        var s = self
+        s.focus = focus
         s.columns.removeAll { $0.windows.isEmpty || $0.kind == "fullscreen" }
         s.floating.removeAll { $0.bundle_id == "app.bowtie.mac" }
         if s.focusedWindow == nil { s.focus = nil }
         return s
     }
 }
-struct Strip: Decodable, Equatable {
+struct Strip: Codable, Equatable {
+    var native_id: UInt64? = nil
+    var number: UInt32? = nil
     var active = true
     var columns: [Column]
     var focus: Int?

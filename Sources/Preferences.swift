@@ -66,8 +66,19 @@ struct General: View {
             Line("New column width") {
                 Picker("New column width",selection:$m.prefs.width) {
                     ForEach(widths.indices,id:\.self) { i in Text(widthNames[i]).tag(i) }
-                }.labelsHidden().pickerStyle(.segmented).frame(width:244)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:244).disabled(m.prefs.customWidth != nil)
             }
+            Divider()
+            Line("Custom default width") {
+                if let percent = m.prefs.customWidth {
+                    Stepper("\(percent)%",value:Binding(get:{ percent },set:{ m.prefs.customWidth = $0 }),in:10...100)
+                }
+                Toggle("Custom width",isOn:Binding(get:{ m.prefs.customWidth != nil },set:{
+                    m.prefs.customWidth = $0 ? Int((m.prefs.defaultWidth*100).rounded()) : nil
+                })).labelsHidden()
+            }
+            Divider()
+            Line("Show column position in menu bar") { Toggle("Position",isOn:$m.prefs.indicator).labelsHidden() }
             Divider()
             Line("Window gap","Applies to newly managed windows.") {
                 Slider(value:$m.prefs.gap,in:0...36,step:2).frame(width:192).accessibilityLabel("Window gap")
@@ -83,6 +94,18 @@ struct General: View {
             Divider()
             Line("Highlight focused window") { Toggle("Highlight focused window",isOn:$m.prefs.border).labelsHidden() }
             Divider()
+            if m.prefs.border {
+                Line("Border color and thickness") {
+                    ForEach(["#527AFF","#25B876","#FF9635","#D35CF6","#EF466C"],id:\.self) { hex in
+                        Button { m.prefs.borderColor = hex } label: {
+                            Circle().fill(Color(hex:Int(hex.dropFirst(),radix:16)!)).frame(width:21,height:21)
+                                .overlay { if hex == m.prefs.borderColor { Image(systemName:"checkmark").foregroundStyle(.white) } }
+                        }.buttonStyle(.plain).accessibilityLabel(hex)
+                    }
+                    Stepper("\(m.prefs.borderWidth,specifier:"%.1f") pt",value:$m.prefs.borderWidth,in:1...6,step:0.5)
+                }
+                Divider()
+            }
             Line("Animate windows", "Drag right for faster movement. Reduce Motion turns animations off.") {
                 Slider(value:$m.prefs.speed,in:8...24,step:1).frame(width:179).accessibilityLabel("Animation speed").disabled(!m.prefs.animate)
                 Toggle("Animate windows",isOn:$m.prefs.animate).labelsHidden()
@@ -98,6 +121,18 @@ struct General: View {
             Divider()
             Line("Resume previous layout","Match windows when Bowtie starts. Session data stays on this Mac.") { Toggle("Resume previous layout",isOn:$m.prefs.restore).labelsHidden() }
         }
+        Heading("Settings & Updates")
+        Card {
+            Line("Back up settings","Includes rules, shortcuts, layouts and saved workspaces.") {
+                Button("Import…") { m.importFile(layout:false) }.actionStyle()
+                Button("Export…") { m.exportFile(layout:false) }.actionStyle()
+            }
+            Divider()
+            Line("Automatic updates","Check GitHub and download signed updates with Sparkle.") {
+                Button("Check Now…") { m.updateCheck?() }.actionStyle()
+                Toggle("Automatic updates",isOn:Binding(get:{ m.autoUpdate },set:{ m.updatePolicy?($0) })).labelsHidden()
+            }
+        }
     }
 }
 struct Gestures: View {
@@ -105,10 +140,13 @@ struct Gestures: View {
     var body: some View {
         Heading("Trackpad & Mouse")
         Card {
-            Line("Two-finger scroll", "Hold Option and scroll sideways to move between columns. You can also use a mouse wheel.") {
-                Image(systemName: "option").font(.title3).foregroundStyle(.secondary)
-                Image(systemName: "plus").font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "hand.draw").font(.title).foregroundStyle(.tint)
+            Line("Two-finger scroll","Hold the modifier and scroll sideways. Mouse wheels work too.") {
+                Picker("Scroll modifier",selection:$m.prefs.scrollKey) {
+                    Text("Option").tag("alt")
+                    Text("Control").tag("ctrl")
+                    Text("Command").tag("cmd")
+                    Text("Control–Option").tag("ctrl + alt")
+                }.labelsHidden().frame(width:155)
             }
             Divider()
             Line("Finger swipe","Move the strip without holding Option.") {
@@ -117,15 +155,28 @@ struct Gestures: View {
                 }.labelsHidden().pickerStyle(.segmented).frame(width:244)
             }
             Divider()
+            Line("Swipe up for overview","Use a different finger count from the horizontal swipe.") {
+                Picker("Overview swipe",selection:$m.prefs.overviewFingers) {
+                    Text("Off").tag(0)
+                    Text("3 fingers").tag(3).disabled(m.prefs.fingers == 3)
+                    Text("4 fingers").tag(4).disabled(m.prefs.fingers == 4)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:244)
+                    .onChange(of:m.prefs.fingers) { if m.prefs.fingers == m.prefs.overviewFingers { m.prefs.overviewFingers = 0 } }
+            }
+            Divider()
             Line("Natural finger direction") { Toggle("Natural finger direction",isOn:$m.prefs.natural).labelsHidden() }
             Divider()
             Line("One column at a time","Step between columns instead of scrolling freely.") { Toggle("One column at a time",isOn:$m.prefs.paging).labelsHidden() }
             if m.prefs.paging {
                 Divider()
+                Line("Swipe distance per column") {
+                    Stepper("\(m.prefs.pageDistance,specifier:"%.1f") cm",value:$m.prefs.pageDistance,in:0.5...6,step:0.5)
+                }
+                Divider()
                 Line("Haptic feedback on finger swipes") { Toggle("Haptic feedback on finger swipes",isOn:$m.prefs.haptic).labelsHidden() }
             }
         }
-        if m.prefs.fingers > 0 { GestureAdvice() }
+        if m.prefs.fingers > 0 || m.prefs.overviewFingers > 0 { GestureAdvice() }
         Heading("Motion")
         Card {
             Line("Sensitivity") {
@@ -141,6 +192,7 @@ struct Gestures: View {
         }
         Button("Reset Gestures") {
             let d = Settings()
+            m.prefs.overviewFingers = 0; m.prefs.scrollKey = d.scrollKey; m.prefs.pageDistance = d.pageDistance
             m.prefs.fingers = 0; m.prefs.sensitivity = d.sensitivity; m.prefs.brake = d.brake
             m.prefs.paging = false; m.prefs.natural = true; m.prefs.continuous = false; m.prefs.haptic = true
         }.actionStyle()
@@ -308,7 +360,11 @@ struct Rules: View {
                 addButton.controlSize(.large).padding(.top, 8)
             }.frame(maxWidth: .infinity, minHeight: max(300, height - 96))
         } else {
-            Text("Rules apply when a window joins Bowtie.").foregroundStyle(.secondary)
+            HStack {
+                Text("Rules apply when a window joins Bowtie.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Apply Rules Now") { m.run("rules") }.actionStyle(prominent:true)
+            }
             ruleList
         }
     }
@@ -322,10 +378,19 @@ struct Rules: View {
                     Spacer()
                     Picker("Window rule for " + rule.name,selection:$rule.treatment) {
                         Text("Always float").tag(-1)
+                        Text("Custom width").tag(6)
                         ForEach(widthNames.indices,id:\.self) { i in Text(widthNames[i]+" width").tag(i) }
                     }.labelsHidden().frame(width:150)
                     Button { let id = rule.id; m.prefs.rules.removeAll { $0.id == id } } label: { Image(systemName:"minus.circle") }.buttonStyle(.plain).accessibilityLabel("Remove rule for " + rule.name)
                 }.padding(.vertical, 12)
+                HStack {
+                    TextField("Title contains (optional)",text:Binding(get:{ rule.title ?? "" },set:{ rule.title = String($0.prefix(256)) }))
+                    if rule.treatment == 6 {
+                        Stepper("\(rule.percent ?? 50)%",value:Binding(get:{ rule.percent ?? 50 },set:{ rule.percent = $0 }),in:10...100)
+                            .fixedSize()
+                    }
+                    Toggle("Open in background",isOn:Binding(get:{ rule.background ?? false },set:{ rule.background = $0 })).toggleStyle(.checkbox)
+                }.padding(.bottom,12)
                 Divider()
             }
             addButton.padding(.vertical, 12)
@@ -391,7 +456,16 @@ struct Setup: View {
         GestureAdvice()
         Heading("Troubleshooting")
         Card {
-            Line("Engine log","The local log resets when you start Bowtie.") {
+            Line("Diagnostics","This report excludes window titles and document paths.") {
+                Button("Copy Report") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(m.diagnosticReport,forType:.string)
+                }.actionStyle()
+            }
+            Text(m.diagnosticReport).font(.system(.callout,design:.monospaced)).textSelection(.enabled)
+                .frame(maxWidth:.infinity,alignment:.leading).padding(.bottom,12)
+            Divider()
+            Line("Engine log","The previous session is kept in previous.log.") {
                 Button("Open Log") { NSWorkspace.shared.open(Engine.log) }.actionStyle().disabled(!FileManager.default.fileExists(atPath:Engine.log.path))
             }
         }

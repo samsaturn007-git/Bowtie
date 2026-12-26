@@ -2,10 +2,15 @@ import AppKit
 import ServiceManagement
 
 enum Engine {
+    #if BOWTIE_RECOVERY_TEST
+    static let root = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+    static var helper: URL { root.appendingPathComponent("BowtieWindows") }
+    #else
+    static var helper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/BowtieWindows") }
     static let root = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Bowtie")
+    #endif
     static let config = root.appendingPathComponent("windows.toml")
     static let log = root.appendingPathComponent("engine.log")
-    static var helper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/BowtieWindows") }
     static func process(_ args: [String]) -> Process {
         let p = Process()
         p.executableURL = helper
@@ -49,10 +54,12 @@ enum Engine {
 }
 
 enum Page: String, CaseIterable {
-    case workspace = "Workspace", general = "General", gestures = "Gestures", shortcuts = "Shortcuts", rules = "App Rules", setup = "Mac Setup", about = "About"
+    case workspace = "Workspace", spaces = "Workspaces", builder = "Layout Builder", general = "General", gestures = "Gestures", shortcuts = "Shortcuts", rules = "App Rules", setup = "Mac Setup", about = "About"
     var icon: String {
         switch self {
         case .workspace: "rectangle.split.2x1"
+        case .spaces: "square.stack.3d.up"
+        case .builder: "rectangle.3.group"
         case .general: "slider.horizontal.3"
         case .gestures: "hand.draw"
         case .shortcuts: "keyboard"
@@ -67,8 +74,10 @@ final class Model: ObservableObject {
     @Published var prefs: Settings {
         didSet {
             if let data = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(data,forKey:"prefs") }
-            if prefs.style != oldValue.style || prefs.custom != oldValue.custom || prefs.disabled != oldValue.disabled { rebind() }
+            if prefs.spaces.map(\.id) != oldValue.spaces.map(\.id) || prefs.style != oldValue.style || prefs.custom != oldValue.custom || prefs.disabled != oldValue.disabled { rebind() }
             if prefs.appearance != oldValue.appearance { setAppearance() }
+            if prefs.indicator != oldValue.indicator { statusChanged?() }
+            guard helper != nil else { return }
             saveWork?.cancel()
             let task = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -83,7 +92,41 @@ final class Model: ObservableObject {
     @Published var busy = false { didSet { statusChanged?() } }
     @Published var error: String?
     @Published var demo = Strip.demo
-    @Published var live = Strip(columns:[])
+    @Published var live = Strip(columns:[]) { didSet { statusChanged?() } }
+    @Published var overlay: ToolOverlay?
+    @Published var scratch = [ScratchItem]()
+    @Published var focusBackup: Strip?
+    @Published var recovery: SavedSpace?
+    @Published var switchPending = false
+    @Published var gallery = Blueprint.gallery
+    @Published var loadingGallery = false
+    @Published var draft = Blueprint.gallery.first ?? Blueprint(name:"Custom",columns:[.init()])
+    var displayObserver: NSObjectProtocol?
+    var workstationTask: DispatchWorkItem?
+    var switchTask: DispatchWorkItem?
+    var lastTopology = [String]()
+    var lastCheckpoint = Date.distantPast
+    var lastGoodSnapshot: Date?
+    var launchTime = Date()
+    var monitoring = false
+    var updateCheck: (() -> Void)?
+    var updatePolicy: ((Bool) -> Void)?
+    @Published var autoUpdate = false
+    var paletteMove: ((Int) -> Void)?
+    var closeDashboard: (() -> Void)?
+    var diagnosticReport: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Dev"
+        let last = lastGoodSnapshot?.formatted() ?? "None"
+        return """
+        Bowtie \(version) · \(ProcessInfo.processInfo.operatingSystemVersionString)
+        Status  \(status) · Accessibility  \(trusted ? "allowed" : "off")
+        Engine  \(helper?.isRunning == true ? "running" : "stopped") · Retries  \(crashes)
+        Snapshot  \(last) · Consecutive failures  \(snapshotFailures)
+        Displays  \(NSScreen.screens.count) · Tiled  \(live.tiles.count) · Floating  \(live.floating.count)
+        Shortcuts  \(HotKeys.shared.refs.count) active · \(conflicts.count) conflicts
+        Recovery  \(recovery == nil ? "clear" : "available")
+        """
+    }
     @Published var selected: Layout? = .three
     @Published var recording: String? { didSet { if oldValue != recording { rebind() } } }
     @Published var conflicts = Set<String>()
@@ -100,39 +143,48 @@ final class Model: ObservableObject {
     var helper: Process?
     var quitting = false
     private var saveWork: DispatchWorkItem?
-    private var demoHistory = LayoutHistory()
+    var demoHistory = LayoutHistory()
     private var demoSelection: Layout? = .three
-    private let queue = DispatchQueue(label:"app.bowtie.actions",qos:.userInitiated)
+    let queue = DispatchQueue(label:"app.bowtie.actions",qos:.userInitiated)
     // Keep the live selection alongside its history on the serial command queue.
-    private var history = LayoutHistory()
-    private var liveSelection: Layout?
+    var history = LayoutHistory()
+    var liveSelection: Layout?
     private var polling = false
     private var snapshotFailures = 0
     private let snapshotError = "Bowtie can’t read this desktop. Check Mac Setup if the problem continues."
     private var pendingRefresh: DispatchWorkItem?
-    private var crashes = 0
-    private var requestedStop = false
+    var crashes = 0
+    var requestedStop = false
     private var lastSwipe = Date.distantPast
     private var monitor: Any?
     init() {
-        prefs = UserDefaults.standard.data(forKey:"prefs").flatMap { try? JSONDecoder().decode(Settings.self,from:$0) } ?? Settings()
+        prefs = UserDefaults.standard.data(forKey:"prefs").flatMap { try? Settings.decode($0) } ?? Settings()
     }
     func setAppearance() {
         NSApp.appearance = prefs.appearance == 0 ? nil : NSAppearance(named:prefs.appearance == 1 ? .aqua : .darkAqua)
     }
     func boot(resume: Bool = true) {
         setAppearance()
+        installMonitoring()
         HotKeys.shared.perform = { [weak self] in self?.run($0) }
         monitor = NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.scrollWheel]) { [weak self] event in
             guard let self else { return event }
             if event.type == .scrollWheel {
-                guard !self.running, self.page == .workspace, event.modifierFlags.contains(.option) else { return event }
+                guard !self.running, self.page == .workspace, self.overlay == nil, event.modifierFlags.contains(self.prefs.scrollFlags) else { return event }
                 let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
                 if event.momentumPhase.isEmpty, abs(delta) > 0.6, Date().timeIntervalSince(self.lastSwipe) > 0.23 {
                     self.lastSwipe = Date()
                     self.run((delta < 0) == self.prefs.natural ? "focus east" : "focus west")
                 }
                 return nil
+            }
+            if self.overlay == .palette, [125,126].contains(event.keyCode) {
+                self.paletteMove?(event.keyCode == 125 ? 1 : -1)
+                return nil
+            }
+            if self.overlay != nil {
+                if event.keyCode == 53 { self.overlay = nil; return nil }
+                return event
             }
             if self.recording != nil { self.capture(event); return nil }
             // Carbon consumes registered system hotkeys before local dispatch.
@@ -146,6 +198,10 @@ final class Model: ObservableObject {
             }
             if event.window is NSPanel {
                 let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
+                if flags == .command && event.charactersIgnoringModifiers == "k" {
+                    self.run("palette")
+                    return nil
+                }
                 if flags == .command && event.charactersIgnoringModifiers == "," {
                     self.show?(.general)
                     return nil
@@ -164,13 +220,16 @@ final class Model: ObservableObject {
             let ok = AXIsProcessTrusted()
             if self.trusted != ok {
                 self.trusted = ok
-                if !ok && self.running { self.stop() }
+                if !ok && self.helper != nil { self.stop() }
             }
             let login = SMAppService.mainApp.status == .enabled
             if self.login != login { self.login = login }
-            if self.running && self.panelVisible?() == true { self.refresh() }
+            if self.running { self.refresh() }
         }.tolerance = 0.3
-        if resume && prefs.resume && trusted { start() }
+        if recovery != nil {
+            error = "The last session ended unexpectedly. Start Bowtie to recover it or discard the checkpoint."
+            show?(.spaces)
+        } else if resume && prefs.resume && trusted { start() }
     }
     func openFinder() {
         error = nil
@@ -206,11 +265,18 @@ final class Model: ObservableObject {
     func start() {
         guard helper == nil, !busy, trusted, !quitting else { return }
         demoSelection = selected
+        if !scratch.isEmpty {
+            if scratch.contains(where:{ $0.element != nil }) { releaseScratch() }
+            else { resetDemo(); demoSelection = selected }
+        }
+        focusBackup = nil
         do {
             error = nil
             requestedStop = false
             try Engine.write(prefs)
             let p = Engine.process(["launch"])
+            try? FileManager.default.removeItem(at:Engine.root.appendingPathComponent("previous.log"))
+            try? FileManager.default.moveItem(at:Engine.log,to:Engine.root.appendingPathComponent("previous.log"))
             try Data().write(to:Engine.log)
             let log = try FileHandle(forWritingTo:Engine.log)
             p.standardOutput = log
@@ -220,14 +286,17 @@ final class Model: ObservableObject {
             }
             try p.run()
             helper = p
+            launchTime = Date()
             busy = true
+            rebind()
             queue.async {
                 Engine.disconnect()
                 self.history = LayoutHistory()
                 self.liveSelection = nil
                 // The helper registers its port before finishing its first desktop scan.
                 Thread.sleep(forTimeInterval:0.24)
-                for _ in 0..<15 {
+                let deadline = Date().addingTimeInterval(8)
+                for _ in 0..<15 where Date() < deadline {
                     guard p.isRunning else { return }
                     if let s = try? Engine.snapshot() {
                         DispatchQueue.main.async {
@@ -241,18 +310,29 @@ final class Model: ObservableObject {
                             self.canRedo = false
                             self.selected = nil
                             self.rebind()
+                            self.lastGoodSnapshot = Date()
+                            self.checkWorkstation(force:true)
+                            if self.crashes > 0, let recovery = self.recovery { self.restoreSpace(recovery) }
                         }
                         return
                     }
                     Thread.sleep(forTimeInterval:0.2)
                 }
-                if p.isRunning { p.terminate() }
+                if p.isRunning {
+                    p.terminate()
+                    DispatchQueue.main.asyncAfter(deadline:.now()+6) {
+                        if self.helper === p && p.isRunning && !self.running { kill(p.processIdentifier,SIGKILL) }
+                    }
+                }
             }
         } catch { self.error = error.localizedDescription }
     }
     func stop() {
         guard let p = helper else { return }
         requestedStop = true
+        cancelSwitch()
+        releaseScratch()
+        focusBackup = nil
         prefs.resume = false
         busy = true
         running = false
@@ -261,6 +341,11 @@ final class Model: ObservableObject {
         conflicts = []
         HotKeys.shared.clear()
         if p.isRunning { p.terminate() }
+        DispatchQueue.main.asyncAfter(deadline:.now()+6) { [weak self] in
+            guard let self, self.helper === p, p.isRunning, self.requestedStop else { return }
+            kill(p.processIdentifier,SIGKILL)
+            self.error = "The window engine did not respond to Stop. A recovery checkpoint was kept."
+        }
     }
     private func ended(_ p: Process) {
         guard helper === p else { return }
@@ -274,10 +359,24 @@ final class Model: ObservableObject {
         HotKeys.shared.clear()
         selected = demoSelection
         syncHistory(demoHistory)
-        if quitting || expected { return }
-        if crashes == 0 && trusted {
+        cancelSwitch()
+        focusBackup = nil
+        if quitting || expected {
+            if p.terminationStatus == 0 && recovery == nil { clearCheckpoint() }
+            return
+        }
+        releaseScratch()
+        loadRecovery()
+        if Date().timeIntervalSince(launchTime) > 120 { crashes = 0 }
+        if crashes < 2 && trusted {
             crashes += 1
-            start()
+            busy = true
+            rebind()
+            DispatchQueue.main.asyncAfter(deadline:.now()+Double(crashes)) { [weak self] in
+                guard let self, self.busy, self.helper == nil, !self.requestedStop, !self.quitting else { return }
+                self.busy = false
+                self.start()
+            }
         } else {
             prefs.resume = false
             error = "Window engine stopped. Check access and open the engine log in Mac setup."
@@ -286,6 +385,8 @@ final class Model: ObservableObject {
     }
     func quit() {
         quitting = true
+        cancelSwitch()
+        releaseScratch()
         HotKeys.shared.clear()
         if let p = helper, p.isRunning {
             p.terminate()
@@ -293,13 +394,15 @@ final class Model: ObservableObject {
                 if p.isRunning { kill(p.processIdentifier,SIGKILL) }
             }
             p.waitUntilExit()
+            if p.terminationStatus == 0 && recovery == nil { clearCheckpoint() }
         }
     }
     func refresh() {
         guard running, !polling, let current = helper else { return }
         polling = true
         queue.async {
-            let result = try? Engine.snapshot()
+            let snapshot = try? Engine.desks()
+            let result = snapshot?.first?.strip
             if let result { self.history.reconcile(with: result) }
             let state = self.history
             DispatchQueue.main.async {
@@ -307,11 +410,19 @@ final class Model: ObservableObject {
                 guard self.running, self.helper === current else { return }
                 guard let result else {
                     self.snapshotFailures += 1
+                    if self.snapshotFailures == 4 && current.isRunning {
+                        current.terminate()
+                        DispatchQueue.main.asyncAfter(deadline:.now()+6) {
+                            if self.helper === current && current.isRunning { kill(current.processIdentifier,SIGKILL) }
+                        }
+                    }
                     if self.snapshotFailures == 2 && self.error == nil { self.error = self.snapshotError }
                     return
                 }
                 self.snapshotFailures = 0
                 if self.error == self.snapshotError { self.error = nil }
+                self.lastGoodSnapshot = Date()
+                if let snapshot { self.checkpoint(snapshot) }
                 if self.live != result { self.live = result }
                 self.syncHistory(state)
             }
@@ -320,7 +431,9 @@ final class Model: ObservableObject {
     func rebind() {
         HotKeys.shared.clear()
         if running && recording == nil { conflicts = HotKeys.shared.bind(prefs.actions) }
-        else if !running { conflicts = [] }
+        else if busy && !requestedStop && recording == nil {
+            conflicts = HotKeys.shared.bind(prefs.actions.filter { $0.command == "stop" })
+        } else if !running { conflicts = [] }
     }
     func restoreShortcut(_ id: String) {
         var next = prefs
@@ -359,7 +472,7 @@ final class Model: ObservableObject {
         guard let chord = prefs.actions.first(where: { $0.id == command })?.chord else { return label }
         return label + "   " + chord.text
     }
-    private func syncHistory(_ value: LayoutHistory) {
+    func syncHistory(_ value: LayoutHistory) {
         if canUndo != !value.past.isEmpty { canUndo = !value.past.isEmpty }
         if canRedo != !value.future.isEmpty { canRedo = !value.future.isEmpty }
     }
@@ -367,6 +480,8 @@ final class Model: ObservableObject {
         guard !running && !busy else { return }
         error = nil
         demo = .demo
+        focusBackup = nil
+        scratch.removeAll()
         selected = .three
         demoHistory = LayoutHistory()
         syncHistory(demoHistory)
@@ -377,13 +492,14 @@ final class Model: ObservableObject {
         run("select \(id)")
     }
     func run(_ command: String) {
+        if handleWorkspaceCommand(command) { return }
         if command == "show" { show?(.workspace); return }
         if command == "menu" { toggleMenu?(); return }
         guard !busy else { return }
         error = nil
         let arg = String(command.split(separator:" ").last ?? "")
         let layout = command.hasPrefix("layout ") ? Layout(rawValue:arg) : nil
-        let defaultWidth = widths[prefs.width]
+        let defaultWidth = prefs.defaultWidth
         let restoring = command == "undo" || command == "redo"
         let focusOnly = command.hasPrefix("focus ") || command.hasPrefix("select ")
         if !running {
@@ -456,7 +572,7 @@ final class Model: ObservableObject {
                     guard self.helper === current, self.running else { return }
                     self.syncHistory(state)
                     if !focusOnly { self.selected = appliedLayout }
-                    guard self.panelVisible?() == true else { return }
+                    guard self.prefs.indicator || self.panelVisible?() == true else { return }
                     self.pendingRefresh?.cancel()
                     let task = DispatchWorkItem { [weak model = self] in model?.refresh() }
                     self.pendingRefresh = task

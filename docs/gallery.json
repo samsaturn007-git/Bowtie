@@ -1,0 +1,6 @@
+[
+  {"name":"Writing desk","columns":[{"count":1,"percent":65,"tabs":false},{"count":2,"percent":35,"tabs":true}]},
+  {"name":"Code review","columns":[{"count":2,"percent":30,"tabs":false},{"count":1,"percent":45,"tabs":false},{"count":2,"percent":25,"tabs":true}]},
+  {"name":"Research","columns":[{"count":3,"percent":55,"tabs":true},{"count":2,"percent":45,"tabs":false}]},
+  {"name":"Studio","columns":[{"count":1,"percent":20,"tabs":false},{"count":1,"percent":60,"tabs":false},{"count":3,"percent":20,"tabs":false}]}
+]

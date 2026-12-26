@@ -5,15 +5,17 @@ arg=${2:-}
 case "$verb" in
   focus|swap) query=direction ;;
   jump) query=column ;;
+  workspace) query=index ;;
   layout) query=name ;;
   width) query=ratio ;;
-  resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu) query='' ;;
+  resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu|overview|palette|builder|save|rules|zen|stash|scratchpad|stop) query='' ;;
   *) echo 'bowtiectl focus west|east|north|south|first|last
 bowtiectl swap west|east|north|south
 bowtiectl jump 1…9
+bowtiectl workspace 1…999
 bowtiectl layout 2|3|2+1|1+2|4|5|6|strip
 bowtiectl width 0.1…1
-bowtiectl resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu'
+bowtiectl resize|fullwidth|balance|center|nextdisplay|nextdisplaysend|stack|unstack|tabbeddisplay|equalize|manage|consume|undo|redo|show|menu|overview|palette|builder|save|rules|zen|stash|scratchpad|stop'
      [[ "$verb" == help || "$verb" == --help ]] && exit 0 || exit 2 ;;
 esac
 url="bowtie://$verb"
