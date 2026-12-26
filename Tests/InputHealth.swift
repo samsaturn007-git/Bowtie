@@ -2,7 +2,7 @@ import AppKit
 
 // Read event tap metadata, never events. Scope to the installed Bowtie
 // helper so an unrelated app's tap can't satisfy the check.
-let helper = "/Applications/Bowtie.app/Contents/Helpers/BowtieWindows"
+let helper = CommandLine.arguments.dropFirst().first ?? "/Applications/Bowtie.app/Contents/Helpers/BowtieWindows"
 var count: UInt32 = 0
 guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { exit(1) }
 var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))

@@ -18,6 +18,9 @@ trap 'rm -rf "$folder"' EXIT
 cp dist/Bowtie.zip "$folder/Bowtie-$version.zip"
 .build/sparkle/bin/generate_appcast --account "$account" --maximum-deltas 0 \
   --download-url-prefix "https://github.com/samsaturn007-git/Bowtie/releases/download/v$version/" "$folder"
+.build/sparkle/bin/sign_update --account "$account" --verify "$folder/appcast.xml"
+[[ "$(xmllint --xpath 'string(//channel/*[local-name()="bundleIdentifier"])' "$folder/appcast.xml")" == "$account" ]]
+[[ "$(xmllint --xpath 'string(//item/*[local-name()="version"])' "$folder/appcast.xml")" == "$(plutil -extract CFBundleVersion raw "$plist")" ]]
 signature=$(xmllint --xpath 'string(//enclosure/@*[local-name()="edSignature"])' "$folder/appcast.xml")
 test -n "$signature"
 .build/sparkle/bin/sign_update --account "$account" --verify "$folder/Bowtie-$version.zip" "$signature"

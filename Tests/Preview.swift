@@ -161,11 +161,12 @@ enum Preview {
 
     // Opt in to briefly showing a real menu bar item. No helper or AX access required.
     static func testMenu(_ model: Model) throws {
-        let bar = MenuBar(model: model)
-        guard let button = bar.item.button else { throw Failure("Missing menu bar button") }
-        defer { bar.close() }
         model.running = false
         model.trusted = false
+        let bar = MenuBar(model: model)
+        guard let button = bar.item.button else { throw Failure("Missing menu bar button") }
+        model.statusChanged = { [weak bar] in bar?.update() }
+        defer { model.statusChanged = nil; bar.close() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         func verify(_ name: String) throws {
             guard let controller = bar.popover.contentViewController, let window = controller.view.window, let anchor = button.window else {
@@ -174,7 +175,7 @@ enum Preview {
             try capture(window, name)
             let buttonFrame = anchor.convertToScreen(button.convert(button.bounds, to: nil))
             let size = controller.view.fittingSize
-            print(name, controller.view.frame.size, size)
+            print(name, controller.view.frame.size, size, "button center", buttonFrame.midX, "popover center", window.frame.midX)
             fflush(stdout)
             precondition(controller.view.frame.width == Metrics.menuWidth && size.width == Metrics.menuWidth && abs(controller.view.frame.height - size.height) < 1)
             precondition(abs(window.frame.maxY - buttonFrame.minY) < 12, "Detached popover")
@@ -187,7 +188,6 @@ enum Preview {
                buttonFrame.midX < screen.frame.maxX - window.frame.width/2 - 20 {
                 precondition(abs(window.frame.midX - buttonFrame.midX) < 1, "Off-center popover")
             }
-            print(name, "button center", buttonFrame.midX, "popover center", window.frame.midX)
         }
         button.performClick(nil)
         try verify("permission")
@@ -214,6 +214,8 @@ enum Preview {
         precondition(!bar.popover.isShown)
         model.live = .demo
         model.running = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        precondition(button.title.contains("/6"), "Missing position indicator")
         button.performClick(nil)
         try verify("reopened")
         guard let number = bar.popover.contentViewController?.view.window?.windowNumber,

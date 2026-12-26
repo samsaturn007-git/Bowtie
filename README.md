@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; 2.0 source &nbsp;·&nbsp; <a href="LICENSE">MIT License</a>
+  <strong>macOS 14+</strong> &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; 2.0.0 &nbsp;·&nbsp; <a href="LICENSE">MIT License</a>
 </p>
 
 <p align="center">
@@ -30,9 +30,9 @@ Try it first in the **playground**. Six sample apps take you on a road trip alon
 
 ### Try Bowtie 2.0
 
-The 2.0 features are on `main`. The **Download DMG** button tracks the latest published release. To try the new native features now, [build the app](docs/Development.md#build-from-source).
+[Install Bowtie](#install) or [build from source](docs/Development.md#build-from-source).
 
-**Try the browser playground** on any desktop. [Download the source ZIP](https://github.com/samsaturn007-git/Bowtie/archive/refs/heads/main.zip), unzip it and open [docs/index.html](docs/index.html). Use the arrow keys or swipe, drag a window onto another, save a workspace, then export a JSON layout to the Mac app. The demo runs offline.
+**Try the browser playground** on any desktop. [Download the standalone playground](https://github.com/samsaturn007-git/Bowtie/releases/download/v2.0.0/Bowtie-Playground.html) and open the HTML file in your browser. Use the arrow keys or swipe, drag a window onto another, save a workspace, then export a JSON layout to the Mac app. The demo runs offline.
 
 - **Workspaces** save window order, widths, stacks, tabs, floating frames and focus. Assign a shortcut, launch missing apps or save a profile for all connected displays.
 - **Overview** opens with Control–Option–O. Search by title, navigate with the arrows and press Return. Escape cancels.
@@ -76,6 +76,8 @@ Presets group neighboring windows around the one you’re using. **Five**, for e
 
 > [!IMPORTANT]
 > This build is ad hoc signed and hasn’t been notarized by Apple. If macOS says it can’t verify the developer, check that you downloaded this release from this repository. If you trust the app, go to **System Settings → Privacy & Security**, find Bowtie, and choose **Open Anyway**. See [Apple’s first-open guide](https://support.apple.com/en-us/102445). If macOS reports damage or malware, stop and don’t open it.
+
+**Upgrading from 1.x?** Install the DMG once. Bowtie 2.0 automatically checks GitHub and downloads signed updates for installation on quit. You can disable **Automatic updates** in **General** and use **Check Now** whenever you like.
 
 ### Manage your windows
 
@@ -138,7 +140,7 @@ For Raycast, add the [Script Commands](https://github.com/raycast/script-command
 
 ## Privacy and compatibility
 
-Bowtie uses Accessibility to move and resize windows. The dashboard switcher uses icons and titles. Interactive overview can show live previews if macOS already grants screen recording access. Otherwise it uses icons and titles. Preferences, engine logs, and layout state stay on your Mac. Saved layouts can contain window titles and app identifiers. Settings exports include that private information. Share Layout Builder exports instead. Manual gallery refreshes and opt-in [Sparkle](https://sparkle-project.org/documentation/) updates contact GitHub. No account or analytics are required. See the [user guide](Resources/Guide.txt) for storage locations and setup help.
+Bowtie uses Accessibility to move and resize windows. The dashboard switcher uses icons and titles. Interactive overview can show live previews if macOS already grants screen recording access. Otherwise it uses icons and titles. Preferences, engine logs, and layout state stay on your Mac. Saved layouts can contain window titles and app identifiers. Settings exports include that private information. Share Layout Builder exports instead. Manual gallery refreshes and automatic [Sparkle](https://sparkle-project.org/documentation/) updates contact GitHub. No account or analytics are required. See the [user guide](Resources/Guide.txt) for storage locations and setup help.
 
 Apps can enforce minimum window sizes. A force quit or a display change can prevent exact restoration. The engine uses private window server interfaces, so macOS updates may affect compatibility.
 

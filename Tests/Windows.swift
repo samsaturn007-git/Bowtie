@@ -6,7 +6,8 @@ app.setActivationPolicy(.regular)
 final class Fixture: NSObject, NSApplicationDelegate {
     var windows: [NSWindow] = []
     var last = ""
-    let path = URL(fileURLWithPath:CommandLine.arguments[1])
+    let path = CommandLine.arguments.count > 1 ? URL(fileURLWithPath:CommandLine.arguments[1])
+        : Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("test-frames.json")
     func applicationDidFinishLaunching(_ note: Notification) {
         // Count only the navigation test chord and horizontal scrolls that
         // reach this fixture. Never observe other apps or record typed keys.

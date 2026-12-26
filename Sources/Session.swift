@@ -34,8 +34,9 @@ extension Engine {
     }
 
     static func rearrange(_ old: [Desk], _ next: [Desk]) throws {
-        let json = try Arrangement.operations(from:old,to:next)
-        if json != "[]" { _ = try call(["bowtie","apply",json]) }
+        for json in try Arrangement.batches(from:old,to:next) {
+            _ = try call(["bowtie","apply",json])
+        }
     }
 }
 
@@ -231,27 +232,28 @@ extension Model {
         }
         switchPending = true
         let deadline = Date().addingTimeInterval(8)
-        func attempt(_ first: Bool) {
+        func attempt(_ launching: [String]?) {
             guard self.helper === process, self.running, self.switchPending else { return }
             self.queue.async {
                 guard process.isRunning else { return }
                 do {
                     let all = try Engine.desks()
                     let current = space.isProfile ? all : Array(all.prefix(1))
-                    if space.launch && Date() < deadline && !space.missingApps(on:current).isEmpty {
+                    let pending = launching ?? (space.launch ? space.missingApps(on:current) : [])
+                    if !pending.isEmpty && Date() < deadline && space.awaitingWindows(for:pending,on:current) {
                         DispatchQueue.main.async {
                             guard self.helper === process, self.running, self.switchPending else { return }
-                            if first {
+                            if launching == nil {
                                 let config = NSWorkspace.OpenConfiguration()
                                 config.activates = false
-                                for id in space.missingApps(on:current) {
+                                for id in pending {
                                     if NSRunningApplication.runningApplications(withBundleIdentifier:id).isEmpty,
                                        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:id) {
                                         NSWorkspace.shared.openApplication(at:url,configuration:config)
                                     }
                                 }
                             }
-                            let retry = DispatchWorkItem { attempt(false) }
+                            let retry = DispatchWorkItem { attempt(pending) }
                             self.switchTask = retry
                             DispatchQueue.main.asyncAfter(deadline:.now()+0.4,execute:retry)
                         }
@@ -281,7 +283,7 @@ extension Model {
                 }
             }
         }
-        attempt(true)
+        attempt(nil)
     }
 
     func stash() {

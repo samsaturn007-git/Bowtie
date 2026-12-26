@@ -100,11 +100,11 @@ Open [index.html](index.html) directly in a browser or serve the project root an
 
 ## Signed updates
 
-Automatic update checks and downloads are opt-in. Bowtie uses the [Sparkle framework](https://sparkle-project.org/documentation/), a pinned public EdDSA key and an HTTPS feed at [docs/appcast.xml](appcast.xml). The checked-in feed starts empty so development builds do not advertise unreleased binaries. A public key is safe to distribute. Keep the matching private key in the release maintainer’s login Keychain under account `app.bowtie.mac` and retain a secure backup outside the repository.
+Automatic update checks and downloads default to on. Users can disable both in General. Bowtie uses the [Sparkle framework](https://sparkle-project.org/documentation/), a pinned public EdDSA key and an HTTPS feed at [docs/appcast.xml](appcast.xml). The feed on main must point to a published archive. A public key is safe to distribute. Keep the matching private key in the release maintainer’s login Keychain under account `app.bowtie.mac` and retain a secure backup outside the repository.
 
 1. Bump both version strings in Resources/Info.plist. Build and test the app, including a live window session.
-2. Run `Scripts/appcast.sh` on the signing Mac. It checks the configured public key, generates a versioned ZIP and appcast in dist, and verifies the archive signature. This step does not publish anything.
+2. Run `Scripts/appcast.sh` on the signing Mac. It checks the configured public key, generates a versioned ZIP and appcast in dist, and verifies the signed feed, bundle identifier, build number and archive signature. Leave the generated XML unchanged. With Bowtie closed, run `python3 Tests/update.py` to test an automatic installation into a disposable copy. This step does not publish anything.
 3. Attach the versioned ZIP alongside the DMG and checksum in the matching GitHub release. Confirm the ZIP URL and compare the downloaded file with the local archive.
-4. Copy dist/appcast.xml to docs/appcast.xml and commit the feed only after the asset is accessible. Test Check Now from a previous build. Apple Developer ID signing and notarization remain separate release steps.
+4. Copy dist/appcast.xml to docs/appcast.xml and commit the feed only after the asset is accessible. Run `python3 Tests/update.py --published` against the public feed. Apple Developer ID signing and notarization remain separate release steps.
 
 For forks, configure a separate feed URL, release URL prefix, gallery URL and signing identity before distribution. See [Sparkle’s signing instructions](https://sparkle-project.org/documentation/#3-segue-for-security-concerns).

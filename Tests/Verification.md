@@ -1,21 +1,30 @@
-# Bowtie 2.0 source verification
+# Bowtie 2.0.0 verification (build 10)
 
 Tested December 26, 2026 on Apple silicon with macOS 27.3 and Swift 6.4.4. [Development](../docs/Development.md) lists the commands and prerequisites.
 
 | Area | Observed result |
 | --- | --- |
-| Native app | Built the app and ZIP. The extracted app passed strict, deep code-signature verification. Launched in playground mode. |
-| Swift and packaged helper | 1,195 checks passed. Includes 1.x preferences, invalid imports, gallery validation, title filters, widths, saved layouts, changed IDs, duplicate app windows, missing windows, background tabs, drag targets, display profiles and Rust operation parsing. |
+| Native app | Built the Apple silicon app, mounted the DMG read-only and extracted the update ZIP. All 176 entries in each bundle matched the release app, including symlinks, file contents and execute bits. Verified the disk image, Applications link, minimum OS, checksums, helper and deep app signatures. |
+| Swift and packaged helper | 1,205 checks passed. Includes 1.x preferences, invalid imports, gallery validation, title filters, widths, saved layouts, changed IDs, duplicate app windows, missing windows, background tabs, drag targets, display profiles and Rust operation parsing. |
 | Rust engine | 908 passed, zero failures. One child-process configuration test was marked ignored for the main run and passed in its separate invocation. Includes a simulated second monitor and restoring a background tab without taking focus. |
 | Keyboard and model | 66 local Carbon dispatch checks passed. Registered and released all 44 defaults. Playground checks covered workspace switching, scratchpad, focus, Apply Rules Now, command overlays, stop and recovery from a damaged checkpoint. |
-| Native previews | Rendered the dashboard, compact and wide sizes, command palette, sample overview, layout builder, saved workspaces and rules. The nine simulated menu states, layout tiles on reopen, Escape and rapid reopen checks passed. |
+| Native previews | Rendered the dashboard, compact and wide sizes, command palette, sample overview, layout builder, saved workspaces and rules. All nine menu states passed with the position indicator connected, including the updated count and centered popover on reopen. Layout tiles, Escape and four rapid open/close cycles passed. |
 | Lifecycle | The isolated test killed a disposable helper and checked restart, checkpoint replay, automatic profile selection, overview dispatch, normal stop and stop during startup. |
 | Browser | Chromium and Firefox passed the static site and standalone HTML checks. Covered presets, drag stacking, tabs, separation, history, custom and matched widths, local storage, JSON download, keyboard navigation, responsive widths and offline loading. |
-| Integrations | All five Raycast scripts emitted the expected URLs in the test harness. Generated a local Sparkle appcast and verified the signature on the versioned ZIP. |
+| Integrations | All five Raycast scripts emitted the expected URLs in the test harness. Verified the Sparkle signatures on the feed and versioned ZIP, feed bundle identifier and build number. |
 
-## Remaining live checks
+## Live desktop and update checks
 
-The installed 1.x application and its running desktop were outside this run. Before publishing a release, use an isolated Space with Accessibility enabled to check physical input, live overview and permissions, app launching, scratchpad window behavior, focus borders, drag stacking and restoration of real frames. Attach and disconnect physical displays and check profile selection. Exercise the scripts in Raycast and install an update from a published feed using an older build. The older results below apply only to their named versions.
+A test build of the helper accepted only the six numbered AppKit windows from the fixture app. The test used the production Swift model with a private state directory and left the installed 1.x copy alone. That process filter is absent from the shipping helper.
+
+- Saved and restored three two-window stacks. Exercised the drop action, focus mode and title-specific 43% width rule. Verified that scratchpad recall made the minimized window float, then restored it to its original stack.
+- Detected the active scroll and gesture tap and the helper’s border and overview overlays. Opening and dismissing overview changed the on-screen overlay list. Synthetic Option-scroll moved the strip and changed focus without forwarding the scroll to the fixture.
+- Quit the fixture and let workspace restore launch it. All six staggered windows received new IDs and returned to the saved layout. Emergency stop restored the six original window frames.
+- Ran a disposable older host with the bundled Sparkle framework and an isolated preferences domain. The local test served the signed release feed and ZIP on loopback. Both automatic settings defaulted to on. Sparkle installed on quit without a manual update prompt. The installed executable, helper and Info.plist matched the release, and the app passed strict signature verification.
+
+## Limits of this run
+
+One built-in display was available. Physical monitor hot-plugging, finger gestures, haptics and Raycast’s host UI remain manual checks. The engine tests simulate multiple displays and gestures. The live exercise used Accessibility access already granted to the test process. It did not change system privacy permissions. The release is ad hoc signed and has no Apple notarization. The older results below apply only to their named versions.
 
 ---
 

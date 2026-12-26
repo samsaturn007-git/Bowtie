@@ -75,7 +75,7 @@ In General, export a settings backup before importing another. Backups include s
 
 Mac Setup shows engine health, conflicts, snapshot status and display counts. Copy Report excludes document titles and paths. The previous engine log is kept as previous.log. While running, Bowtie periodically checkpoints the visible desktop in session.json and keeps the prior copy. Normal shutdown clears the checkpoints. If the engine crashes, Bowtie retries twice with a delay, using the checkpoint to restore matches. After an interrupted app session, Workspaces offers Recover or Discard. Start Bowtie before recovering. A checkpoint cannot restore unsaved documents or guarantee exact frames.
 
-Automatic updates are off by default. Enable them in General or use Check Now. Sparkle contacts GitHub for the update feed and verifies signed release archives. Developer ID signing and notarization are separate from Sparkle update signing.
+Bowtie 2.0 checks for updates automatically and downloads them for installation when you quit. To turn this off, disable Automatic updates in General. Check Now also works on demand. If you use Bowtie 1.x, install 2.0 once from the DMG to get the updater. Sparkle contacts GitHub for the update feed and verifies signed release archives. Developer ID signing and notarization are separate from Sparkle update signing.
 
 The window engine includes Paneru under the MIT License. See Paneru.txt in the app resources.
 

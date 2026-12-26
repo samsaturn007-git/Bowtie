@@ -149,6 +149,14 @@ struct SavedSpace: Codable, Identifiable, Equatable {
         return Set(windows.map(\.bundle_id)).subtracting(open).filter { !$0.isEmpty && $0 != "app.bowtie.mac" }.sorted()
     }
 
+    // Apps can open several windows over the course of a launch. Only wait
+    // for apps absent at the start, so existing partial sessions stay fast.
+    func awaitingWindows(for launching: [String], on current: [Desk]) -> Bool {
+        let expected = Dictionary(grouping:windows,by:\.bundle_id)
+        let open = Dictionary(grouping:current.flatMap { $0.strip.windows },by:\.bundle_id)
+        return launching.contains { (open[$0]?.count ?? 0) < (expected[$0]?.count ?? 0) }
+    }
+
     // Reserve exact matches across the whole arrangement before falling back
     // to another document of the same app. Consume each candidate only once.
     func restore(on current: [Desk]) throws -> (desks: [Desk], missing: Int) {
@@ -198,10 +206,10 @@ struct SavedSpace: Codable, Identifiable, Equatable {
     }
 }
 
-// Use a single typed operation batch. Untouched columns keep native tab
+// Untouched columns keep native tab
 // groups. Moving a stack across displays requires splitting it before Place.
 enum Arrangement {
-    static func operations(from old: [Desk], to new: [Desk]) throws -> String {
+    static func batches(from old: [Desk], to new: [Desk]) throws -> [String] {
         let before = old.flatMap { $0.strip.windows.map(\.id) }
         let after = new.flatMap { $0.strip.windows.map(\.id) }
         guard old.map(\.key) == new.map(\.key), Set(before) == Set(after),
@@ -221,8 +229,11 @@ enum Arrangement {
                 for w in c.windows.dropFirst().reversed() { ops.append(["unstack":w.id]) }
             }
         }
-        for id in formerFloats.subtracting(floatIDs).sorted() {
-            ops.append(["set_floating":["window":id,"floating":false] as [String:Any]])
+        // The native re-tile observer restores a window to its previous slot
+        // at the end of the request. Let that finish before placing or
+        // stacking it, otherwise it will pop out of its new stack.
+        let retile: [[String:Any]] = formerFloats.subtracting(floatIDs).sorted().map { id in
+            ["set_floating":["window":id,"floating":false] as [String:Any]]
         }
         for i in new.indices {
             let s = new[i].strip
@@ -256,6 +267,8 @@ enum Arrangement {
             }
         }
         if let focus = new.compactMap({ $0.strip.focus }).first, after.contains(focus) { ops.append(["focus":focus]) }
-        return String(decoding:try JSONSerialization.data(withJSONObject:ops),as:UTF8.self)
+        return try [retile,ops].filter { !$0.isEmpty }.map {
+            String(decoding:try JSONSerialization.data(withJSONObject:$0),as:UTF8.self)
+        }
     }
 }

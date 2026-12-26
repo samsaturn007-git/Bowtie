@@ -128,7 +128,7 @@ struct General: View {
                 Button("Export…") { m.exportFile(layout:false) }.actionStyle()
             }
             Divider()
-            Line("Automatic updates","Check GitHub and download signed updates with Sparkle.") {
+            Line("Automatic updates","Check GitHub and download signed updates to install on quit.") {
                 Button("Check Now…") { m.updateCheck?() }.actionStyle()
                 Toggle("Automatic updates",isOn:Binding(get:{ m.autoUpdate },set:{ m.updatePolicy?($0) })).labelsHidden()
             }

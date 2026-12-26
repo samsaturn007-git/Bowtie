@@ -208,10 +208,15 @@ let original = Desk(key:"a",strip:from)
 let named = SavedSpace(name:"Reading",desks:[Desk(key:"a",strip:target)])
 let plan = try named.restore(on:[original])
 check(plan.missing == 0 && plan.desks[0].strip == target,"Saved workspace restore")
-let wire = try Arrangement.operations(from:[original],to:plan.desks)
+func singleBatch(from old: [Desk], to new: [Desk]) throws -> String {
+    let batches = try Arrangement.batches(from:old,to:new)
+    check(batches.count == 1,"Expected one layout request")
+    return batches[0]
+}
+let wire = try singleBatch(from:[original],to:plan.desks)
 check(wire.contains("place") && wire.contains("stack") && wire.contains("reveal_tab") && wire.contains("set_width"),"Incomplete workspace operations")
 try verify(["check",wire])
-try verify(["check",Arrangement.operations(from:plan.desks,to:[original])])
+try verify(["check",singleBatch(from:plan.desks,to:[original])])
 try verify(["verify","overview"])
 var zen = target
 try zen.enterFocusMode()
@@ -224,10 +229,14 @@ changedA.title = "A changed"
 changedB.id = 12
 let editors = SavedSpace(name:"Drafts",desks:[Desk(key:"a",strip:Strip(columns:[Column(kind:"stack",windows:[refA,refB])],focus:11))])
 var docs = Desk(key:"a",strip:Strip(columns:[Column(windows:[changedB]),Column(windows:[changedA]),Column(windows:[Strip.samples[0]])]))
+let launching = editors.missingApps(on:[original])
+check(!editors.awaitingWindows(for:launching,on:[docs]),"All launched windows ready")
 let restored = try editors.restore(on:[docs])
 check(restored.desks[0].strip.windows.map(\.id) == [13,12,1],"Changed window IDs stole exact matches")
 check(restored.desks[0].strip.focus == 12,"Changed window focus")
 docs.strip.columns.remove(at:1)
+check(editors.awaitingWindows(for:launching,on:[docs]),"Wait for the second document after launch")
+check(!editors.awaitingWindows(for:editors.missingApps(on:[docs]),on:[docs]),"Existing partial sessions restore immediately")
 let partial = try editors.restore(on:[docs])
 check(partial.missing == 1 && partial.desks[0].strip.tiles.map(\.id) == [12,1],"Partial workspace")
 expectFailure("Unmatched windows") { _ = try editors.restore(on:[original]) }
@@ -243,10 +252,10 @@ expectFailure("Missing display") { _ = try profile.restore(on:[first]) }
 let swapped = [Desk(key:"b",strip:left),Desk(key:"a",strip:right)]
 let rearranged = try profile.restore(on:swapped)
 check(rearranged.desks.map { $0.strip.tiles } == [right.tiles,left.tiles],"Display identity")
-let profileOps = try Arrangement.operations(from:swapped,to:rearranged.desks)
+let profileOps = try singleBatch(from:swapped,to:rearranged.desks)
 check(profileOps.contains("456") && profileOps.contains("432"),"Missing display destinations")
 try verify(["check",profileOps])
-expectFailure("Stale desktop") { _ = try Arrangement.operations(from:[original],to:[second]) }
+expectFailure("Stale desktop") { _ = try Arrangement.batches(from:[original],to:[second]) }
 
 var advanced = Settings()
 advanced.customWidth = 47
@@ -264,9 +273,11 @@ matching.columns[1].windows[0].title = "Plan (road) [1] + \\ \" test"
 let initialRules = matching
 matching.applyRules(advanced.rules)
 check(matching.floating.map(\.id) == [3] && matching.columns[1].width_ratio == 0.42,"Apply rules now")
-let applied = try Arrangement.operations(from:[Desk(key:"a",strip:initialRules)],to:[Desk(key:"a",strip:matching)])
+let applied = try singleBatch(from:[Desk(key:"a",strip:initialRules)],to:[Desk(key:"a",strip:matching)])
 try verify(["check",applied])
-try verify(["check",Arrangement.operations(from:[Desk(key:"a",strip:matching)],to:[Desk(key:"a",strip:initialRules)])])
+let retile = try Arrangement.batches(from:[Desk(key:"a",strip:matching)],to:[Desk(key:"a",strip:initialRules)])
+check(retile.count == 2 && retile[0].contains("set_floating") && !retile[0].contains("place") && retile[1].contains("place"),"Finish retiling before placement")
+for batch in retile { try verify(["check",batch]) }
 var noTitleMatch = from
 noTitleMatch.applyRules(advanced.rules)
 check(noTitleMatch.columns[1].width_ratio == from.columns[1].width_ratio,"Rule matched the wrong title")
@@ -309,7 +320,7 @@ background.select(6)
 let oldTabs = background
 background.columns[0].selected = 0
 background.columns[0].windows[0].frame = WindowFrame(x:0,y:0,width:620,height:380)
-let tabOps = try Arrangement.operations(from:[Desk(key:"a",strip:oldTabs)],to:[Desk(key:"a",strip:background)])
+let tabOps = try singleBatch(from:[Desk(key:"a",strip:oldTabs)],to:[Desk(key:"a",strip:background)])
 check(tabOps.contains("reveal_tab") && !tabOps.contains("unstack"),"Changed frame rebuilt the tab group")
 try verify(["check",tabOps])
 print("Passed \(checks) checks")

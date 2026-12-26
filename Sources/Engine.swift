@@ -88,7 +88,7 @@ final class Model: ObservableObject {
         }
     }
     @Published var trusted = AXIsProcessTrusted() { didSet { statusChanged?() } }
-    @Published var running = false
+    @Published var running = false { didSet { statusChanged?() } }
     @Published var busy = false { didSet { statusChanged?() } }
     @Published var error: String?
     @Published var demo = Strip.demo

@@ -39,13 +39,16 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     func update() {
+        item.button?.toolTip = "Bowtie · " + model.status + "\nRight-click to open the workspace"
+        item.button?.setAccessibilityValue(model.status)
+        // AppKit can detach the popover if the variable-length button is
+        // resized while open. Apply the latest column count on dismissal.
+        guard !popover.isShown else { return }
         let position = model.running && model.prefs.indicator && model.live.columns.count > 1
             ? model.live.index.map { "\($0 + 1)/\(model.live.columns.count)" } ?? "" : ""
         item.button?.imagePosition = position.isEmpty ? .imageOnly : .imageLeading
         item.button?.font = .monospacedDigitSystemFont(ofSize:11,weight:.medium)
         item.button?.title = position
-        item.button?.toolTip = "Bowtie · " + model.status + "\nRight-click to open the workspace"
-        item.button?.setAccessibilityValue(model.status)
     }
 
     @objc func press() {
@@ -78,7 +81,9 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         popover.contentViewController = controller
         controller.view.layoutSubtreeIfNeeded()
         popover.contentSize = controller.view.fittingSize
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // Let AppKit track the whole button as the position indicator changes
+        // its width. A fixed rect would retain the previous button center.
+        popover.show(relativeTo: .zero, of: button, preferredEdge: .minY)
         guard popover.isShown else { return }
         button.highlight(true)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -90,6 +95,10 @@ final class MenuBar: NSObject, NSPopoverDelegate {
 
     func close() {
         if popover.isShown { popover.close() }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        update()
     }
 
     func popoverWillClose(_ notification: Notification) {
