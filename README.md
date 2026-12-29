@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/samsaturn007-git/Bowtie/releases/latest/download/Bowtie-Apple-Silicon.dmg"><strong>Download DMG</strong></a> &nbsp;·&nbsp;
+  <a href="#product-demo">Watch demo</a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#layouts">Layouts</a> &nbsp;·&nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp;·&nbsp;
@@ -27,6 +28,14 @@ Scroll through windows. Design your layouts. Switch entire workspaces.
 **Bowtie puts your Mac windows in a horizontal strip.** Keep your editor wide, stack a terminal under your browser, and scroll sideways to reach the next app. Windows beyond the edge of the screen stay in the strip, right where you left them.
 
 Try it first in the **playground**. Six sample apps take you on a road trip along the California coast. Pick a layout, move a window, or undo the whole experiment without granting access to your desktop.
+
+### Product demo
+
+Watch Bowtie scroll between four apps, tile them in a grid, and bring one window into focus.
+
+https://github.com/user-attachments/assets/75561245-dfe7-4394-9f76-f02813e1c03e
+
+[Download the 24-second demo](https://github.com/samsaturn007-git/Bowtie/raw/refs/heads/main/docs/video/Bowtie-Demo.mp4) (1080p MP4, 9.6 MB)
 
 ### Try Bowtie 2.0
 
